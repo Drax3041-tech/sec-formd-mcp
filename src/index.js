@@ -26,7 +26,7 @@ import {
   CREDIT_PACK_TIERS,
   formatAtomic,
 } from "./payments.js";
-import { buildOpenApiSpec, buildX402Manifest, buildMcpServerCard } from "./manifests.js";
+import { buildOpenApiSpec, buildX402Manifest, buildMcpServerCard, buildLlmsTxt } from "./manifests.js";
 import { renderLandingPage } from "./landing.js";
 import { handleMcpRequest } from "./mcp.js";
 
@@ -302,6 +302,14 @@ export function createWorkerHandler(deps = {}) {
       if (pathname === "/.well-known/x402.json" && request.method === "GET") {
         const dynamicState = await getDynamicState();
         return jsonResponse(buildX402Manifest(cleanBaseUrl, env, dynamicState), 200, {
+          "Cache-Control": "public, max-age=120",
+        });
+      }
+
+      // 5b. GET /llms.txt
+      if (pathname === "/llms.txt" && request.method === "GET") {
+        const dynamicState = await getDynamicState();
+        return textResponse(buildLlmsTxt(cleanBaseUrl, env, dynamicState), "text/plain; charset=utf-8", 200, {
           "Cache-Control": "public, max-age=120",
         });
       }
@@ -876,6 +884,7 @@ export function createWorkerHandler(deps = {}) {
           availableEndpoints: [
             "GET /",
             "GET /health",
+            "GET /llms.txt",
             "GET /openapi.json",
             "GET /.well-known/mcp/server-card.json",
             "GET /.well-known/x402.json",

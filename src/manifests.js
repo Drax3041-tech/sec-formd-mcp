@@ -72,6 +72,12 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
           responses: { "200": { description: "Service health and active payment rail configuration" } },
         },
       },
+      "/llms.txt": {
+        get: {
+          summary: "Agent-readable service index, endpoints, MCP tools, and Solana/x402 payment rails",
+          responses: { "200": { description: "Plain-text Markdown llms.txt index" } },
+        },
+      },
       "/.well-known/x402.json": {
         get: {
           summary: "Machine-readable x402 v2 and Solana payment discovery manifest",
@@ -478,4 +484,62 @@ export function buildX402Manifest(baseUrl, env = {}, dynamicState = {}) {
       },
     ],
   };
+}
+
+/**
+ * Build concise agent-readable `GET /llms.txt` index (llmstxt.org convention).
+ */
+export function buildLlmsTxt(baseUrl, env = {}, dynamicState = {}) {
+  const cfg = getPaymentConfig(env);
+  const serviceName = env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence";
+  const version = env.SERVICE_VERSION || "2.0.0";
+  const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
+  const activeX402Assets = usdcInit ? "USDC, USDT" : "USDT (USDC auto-enables when canonical ATA initializes)";
+  const feePayer = dynamicState?.feePayer || DEFAULT_PAYAI_FEE_PAYER;
+  const packLines = Object.values(CREDIT_PACK_TIERS).map(
+    (t) => `- ${t.id} ($${t.usdStr} USD): ${t.calls} calls${t.durationDays ? ` / ${t.durationDays}d` : ""} — ${t.description}`
+  );
+
+  return [
+    `# ${serviceName} (v${version})`,
+    "",
+    "> Real-time SEC EDGAR Form D & D/A operating-startup intelligence (automatically strips Pooled Investment Funds & SPVs) and Spot/Futures Crypto-ETF & Digital-Asset Treasury SEC filings via REST API and Remote MCP Server.",
+    "",
+    "## Discovery",
+    `- Homepage: ${baseUrl}/`,
+    `- Health & Active Rails: ${baseUrl}/health`,
+    `- OpenAPI 3.1 Spec: ${baseUrl}/openapi.json`,
+    `- Remote MCP Endpoint (Streamable HTTP JSON-RPC 2.0): ${baseUrl}/mcp`,
+    `- MCP Server Card: ${baseUrl}/.well-known/mcp/server-card.json`,
+    `- x402 Discovery Manifest: ${baseUrl}/.well-known/x402.json`,
+    "- Source Repository: https://github.com/Drax3041-tech/sec-formd-mcp",
+    "- Official MCP Registry: io.github.Drax3041-tech/sec-formd-mcp",
+    "",
+    "## Free Preview Endpoints (20/day/IP, no auth)",
+    `- GET ${baseUrl}/v1/preview?state=CA&limit=5 — Up to 5 cleaned operating-startup Form D filings`,
+    `- GET ${baseUrl}/v1/crypto-etf/preview?asset=SOL&limit=5 — Up to 5 recent Crypto-ETF & DAT SEC filings`,
+    "",
+    "## Paid REST Endpoints",
+    `- GET ${baseUrl}/v1/filings ($${cfg.pricing.filings.usd}) — Filterable SEC Form D / D/A search (JSON, JSONL, CSV)`,
+    `- GET ${baseUrl}/v1/startups ($${cfg.pricing.startups.usd}) — Curated operating-startup Form D feed`,
+    `- GET ${baseUrl}/v1/filings/{accession} ($${cfg.pricing.filing.usd}) — Single Form D / D/A filing lookup`,
+    `- GET ${baseUrl}/v1/company/{cik} ($${cfg.pricing.company.usd}) — Normalized Form D history and chronological raise deltas`,
+    `- GET ${baseUrl}/v1/crypto-etf ($${cfg.pricing.crypto_etf.usd}) — Spot/Futures Crypto-ETF & Digital-Asset Treasury filings (S-1, 19b-4, 8-K, 424B3, N-1A)`,
+    `- GET ${baseUrl}/v1/packs/operating-startups-90d ($${cfg.pricing.snapshot_pack.usd}) — 90-day Operating-Startup Snapshot Pack (JSON, JSONL, CSV)`,
+    "",
+    "## Remote MCP Tools (POST /mcp)",
+    "- preview_operating_startups (FREE, 20/day/IP)",
+    `- search_operating_startups ($${cfg.pricing.startups.usd})`,
+    `- get_company_formd_history ($${cfg.pricing.company.usd})`,
+    `- get_crypto_etf_filings ($${cfg.pricing.crypto_etf.usd})`,
+    "",
+    "## Permissionless Payment Rails (Solana Mainnet-Beta)",
+    `- Network: ${cfg.x402Network}`,
+    `- Settlement Wallet: ${cfg.recipientWallet}`,
+    `- Rail 1 (x402 v2): Facilitator ${cfg.x402FacilitatorUrl} (feePayer ${feePayer}); active x402 assets: ${activeX402Assets}. Send PAYMENT-SIGNATURE header or MCP _meta["x402/payment"].`,
+    `- Rail 2 (Direct Solana Tx Proof): Send SOL, USDT (${cfg.usdtMint}), or USDC (${cfg.usdcMint}) directly to ${cfg.recipientWallet} and pass X-Solana-Tx: <signature>.`,
+    `- Rail 3 (Prepaid API Key Packs): Redeem any confirmed SOL, USDT, or USDC tx at POST ${baseUrl}/v1/keys/redeem and pass X-API-Key: <key>. Check balance at GET ${baseUrl}/v1/keys/status.`,
+    ...packLines,
+    "",
+  ].join("\n");
 }

@@ -303,9 +303,19 @@ describe("Worker HTTP & MCP v2 Integration (src/index.js + src/mcp.js)", () => {
     const openApi = await openApiRes.json();
     assert.equal(openApi.openapi, "3.1.0");
     assert.equal(openApi.servers[0].url, origin);
+    assert.ok(openApi.paths["/llms.txt"]);
     assert.ok(openApi.paths["/v1/filings"].get["x-payment-info"]);
     assert.ok(openApi.paths["/v1/crypto-etf"].get["x-payment-info"]);
     assert.ok(openApi.paths["/v1/keys/redeem"]);
+
+    const llmsRes = await worker.fetch(new Request(`${origin}/llms.txt`), env);
+    assert.equal(llmsRes.status, 200);
+    assert.match(llmsRes.headers.get("content-type") || "", /text\/plain/i);
+    const llmsTxt = await llmsRes.text();
+    assert.match(llmsTxt, /\/mcp/);
+    assert.match(llmsTxt, /\/openapi\.json/);
+    assert.match(llmsTxt, /\/v1\/preview/);
+    assert.match(llmsTxt, /\/v1\/keys\/redeem/);
 
     const cardRes = await worker.fetch(new Request(`${origin}/.well-known/mcp/server-card.json`), env);
     assert.equal(cardRes.status, 200);
