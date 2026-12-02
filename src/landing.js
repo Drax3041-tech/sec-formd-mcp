@@ -204,6 +204,11 @@ export function renderLandingPage(baseUrl, env = {}, dynamicState = {}) {
     <a href="/.well-known/mcp/server-card.json">MCP Server Card</a>
     <a href="/.well-known/x402.json">x402 Discovery</a>
     <a href="/health">Health</a>
+    <a href="https://github.com/Drax3041-tech/sec-formd-mcp">GitHub</a>
+    <a href="https://glama.ai/mcp/connectors/io.github.Drax3041-tech/sec-formd-mcp">Glama MCP Connector</a>
+  </div>
+  <div style="margin-top:14px">
+    <a href="https://glama.ai/mcp/connectors/io.github.Drax3041-tech/sec-formd-mcp"><img src="https://glama.ai/mcp/connectors/io.github.Drax3041-tech/sec-formd-mcp/badges/score.svg" alt="SEC Form D &amp; Crypto-ETF Intelligence MCP connector" height="24" /></a>
   </div>
 
   <h2>API Endpoints &amp; Pricing</h2>

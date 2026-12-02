@@ -1,9 +1,12 @@
 # SEC Form D & Crypto-ETF Intelligence API + Remote MCP Server
 
+[![SEC Form D & Crypto-ETF Intelligence MCP connector](https://glama.ai/mcp/connectors/io.github.Drax3041-tech/sec-formd-mcp/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.Drax3041-tech/sec-formd-mcp)
+
 Real-time **SEC EDGAR Form D / D/A operating-startup funding intelligence** and **Spot/Futures Crypto-ETF & Digital-Asset Treasury SEC filings** served over REST and **Remote Streamable HTTP MCP** on Cloudflare Workers.
 
 - **Live Base URL:** `https://sec-formd-intel.nguyenthanhnam-pye.workers.dev`
 - **Live Remote MCP Endpoint:** `https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/mcp`
+- **Glama MCP Connector:** [io.github.Drax3041-tech/sec-formd-mcp](https://glama.ai/mcp/connectors/io.github.Drax3041-tech/sec-formd-mcp) ([Glama Server Listing](https://glama.ai/mcp/servers/@Drax3041-tech/sec-formd-mcp)) — browse tools, check the connector score, or test online with [MCP Inspector](https://glama.ai/mcp/inspector)
 - **OpenAPI 3.1 Spec:** [`/openapi.json`](https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/openapi.json)
 - **MCP Server Card:** [`/.well-known/mcp/server-card.json`](https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/.well-known/mcp/server-card.json)
 - **x402 Discovery Manifest:** [`/.well-known/x402.json`](https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/.well-known/x402.json)
