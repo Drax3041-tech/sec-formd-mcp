@@ -1,3 +1,4 @@
+import { conversionPanel } from "./conversion.js";
 /**
  * Clean, zero-external-asset HTML landing page & API documentation for GET /.
  */
@@ -322,6 +323,7 @@ curl -s -H "X-API-Key: fdi_live_..." "${escapeHtml(baseUrl)}/v1/crypto-etf?asset
     <pre>${escapeHtml(mcpSnippet)}</pre>
   </div>
 
+  ${conversionPanel({wallet:cfg.recipientWallet,usdcMint:cfg.usdcMint,usdtMint:cfg.usdtMint,service:"sec-formd-intel",paid:"/v1/startups",packs:Object.values(CREDIT_PACK_TIERS).map(t=>({id:t.id,name:t.label||t.id,usd:t.usdStr,calls:t.calls,sol:(Math.ceil(t.usd / solUsd * 1e9)/1e9).toFixed(9)}))})}
   <h2>Live Schema Examples</h2>
   <div class="grid">
     <div class="card">
