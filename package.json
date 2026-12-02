@@ -1,0 +1,16 @@
+{
+  "name": "formd-intel-worker",
+  "version": "1.0.0",
+  "description": "SEC EDGAR Form D Operating-Startup Intelligence API & MCP Server with Dual-Rail Solana & x402 Payment Gate",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "benchmark": "node scripts/benchmark_sec.mjs",
+    "dry-run": "wrangler deploy --dry-run",
+    "dev": "wrangler dev"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

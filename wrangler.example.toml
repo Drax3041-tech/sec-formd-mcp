@@ -1,0 +1,60 @@
+name = "sec-formd-intel"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+# account_id = "REPLACE_WITH_YOUR_CLOUDFLARE_ACCOUNT_ID"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[vars]
+SERVICE_NAME = "Octopus SEC Form D & Crypto-ETF Intelligence"
+SERVICE_VERSION = "2.0.0"
+# Leave empty so runtime resolves the live request origin dynamically via new URL(request.url).origin
+SERVICE_BASE_URL = ""
+
+# SEC EDGAR Fair-Access User-Agent ("AppName contact@yourdomain.tld")
+SEC_USER_AGENT = "FormDIntel contact@example.com"
+SEC_MIN_INTERVAL_MS = "260"
+
+# Solana Mainnet Payment Rail (Direct On-Chain Tx-Proof + x402 destination)
+SOLANA_RPC_URL = "https://solana-rpc.publicnode.com"
+SOLANA_RECIPIENT_WALLET = "REPLACE_WITH_YOUR_SOLANA_WALLET"
+SOLANA_USDT_ATA = "REPLACE_WITH_YOUR_USDT_ATA"
+SOLANA_USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
+SOLANA_USDC_ATA = "REPLACE_WITH_YOUR_USDC_ATA"
+SOLANA_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+# Dynamically check USDC ATA on-chain (cached 5 min in KV): advertises USDT only until initialized
+SOLANA_USDC_ATA_INITIALIZED = "auto"
+
+# Pricing (USD per call)
+PRICE_FILINGS_USD = "0.05"
+PRICE_COMPANY_USD = "0.05"
+PRICE_CRYPTO_ETF_USD = "0.15"
+PRICE_SNAPSHOT_PACK_USD = "0.15"
+FALLBACK_SOL_USD_PRICE = "75"
+MAX_TX_AGE_SECONDS = "3600"
+
+# x402 v2 Facilitators (PayAI primary, Dexter secondary fallback)
+X402_FACILITATOR_URL = "https://facilitator.payai.network"
+X402_FALLBACK_FACILITATOR_URL = "https://x402.dexter.cash"
+X402_NETWORK = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+X402_ASSET = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
+X402_PAY_TO = "REPLACE_WITH_YOUR_SOLANA_WALLET"
+X402_SETTLE_MODE = "verify-and-settle"
+
+# Free preview & query bounds
+PREVIEW_RATE_LIMIT_PER_DAY = "20"
+MAX_FILINGS_PER_REQUEST = "25"
+
+[[kv_namespaces]]
+binding = "FORMD_PAYMENT_REPLAY_KV"
+id = "REPLACE_WITH_YOUR_KV_ID"
+
+[[kv_namespaces]]
+binding = "FORMD_API_KEYS_KV"
+id = "REPLACE_WITH_YOUR_KV_ID"
+
+[[kv_namespaces]]
+binding = "FORMD_SEC_CACHE_KV"
+id = "REPLACE_WITH_YOUR_KV_ID"

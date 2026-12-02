@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Drax3041-tech/sec-formd-mcp",
+  "title": "SEC Form D & Crypto-ETF Intelligence",
+  "description": "SEC EDGAR Form D operating-startup funding & Crypto-ETF filings over Streamable HTTP MCP.",
+  "version": "2.0.0",
+  "websiteUrl": "https://sec-formd-intel.nguyenthanhnam-pye.workers.dev",
+  "repository": {
+    "url": "https://github.com/Drax3041-tech/sec-formd-mcp",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/mcp"
+    }
+  ]
+}
