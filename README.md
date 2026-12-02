@@ -1,5 +1,6 @@
 # SEC Form D & Crypto-ETF Intelligence API + Remote MCP Server
 
+[![Drax3041-tech/sec-formd-mcp MCP server](https://glama.ai/mcp/servers/Drax3041-tech/sec-formd-mcp/badges/score.svg)](https://glama.ai/mcp/servers/Drax3041-tech/sec-formd-mcp)
 [![SEC Form D & Crypto-ETF Intelligence MCP connector](https://glama.ai/mcp/connectors/io.github.Drax3041-tech/sec-formd-mcp/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.Drax3041-tech/sec-formd-mcp)
 
 Real-time **SEC EDGAR Form D / D/A operating-startup funding intelligence** and **Spot/Futures Crypto-ETF & Digital-Asset Treasury SEC filings** served over REST and **Remote Streamable HTTP MCP** on Cloudflare Workers.
