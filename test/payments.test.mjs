@@ -678,4 +678,34 @@ describe("Dual-Rail Payment Gate & Credit Packs (src/payments.js)", () => {
     assert.equal(exportDenied.ok, false);
     assert.equal(exportDenied.code, "API_KEY_TIER_INSUFFICIENT");
   });
+
+  it("aborts hanging facilitator and SOL price fetches via AbortController timeout and falls back cleanly", async () => {
+    const config = getPaymentConfig({
+      X402_FACILITATOR_URL: "https://hanging-primary.test",
+      X402_FALLBACK_FACILITATOR_URL: "https://x402.dexter.cash",
+      FALLBACK_SOL_USD_PRICE: "88",
+    });
+    const hangingFetch = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        assert.ok(init?.signal instanceof AbortSignal);
+        if (init.signal.aborted) {
+          reject(init.signal.reason || new Error("aborted"));
+          return;
+        }
+        init.signal.addEventListener("abort", () => reject(init.signal.reason || new Error("aborted")), { once: true });
+      });
+
+    const [fac, secFac, price] = await Promise.all([
+      getFacilitatorSupport({ config, fetchImpl: hangingFetch, nowMs: (NOW_SEC + 5000) * 1000, timeoutMs: 20 }),
+      getSecondaryFacilitatorSupport({ config, fetchImpl: hangingFetch, nowMs: (NOW_SEC + 5000) * 1000, timeoutMs: 20 }),
+      getSolUsdPrice({ config, fetchImpl: hangingFetch, nowMs: (NOW_SEC + 5000) * 1000, timeoutMs: 20 }),
+    ]);
+
+    assert.equal(fac.source, "static_fallback");
+    assert.equal(fac.feePayer, DEFAULT_PAYAI_FEE_PAYER);
+    assert.equal(secFac.source, "static_fallback");
+    assert.equal(secFac.feePayer, DEFAULT_DEXTER_FEE_PAYER);
+    assert.equal(price.source, "fallback_static");
+    assert.equal(price.usd, 88);
+  });
 });

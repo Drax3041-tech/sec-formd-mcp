@@ -392,11 +392,21 @@ async function putCachedMeta(cacheKv, key, value, ttlSeconds, nowMs = Date.now()
   }
 }
 
+async function fetchWithTimeout(fetchImpl, url, init = {}, timeoutMs = 5000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error(`Request timed out after ${timeoutMs}ms`)), timeoutMs);
+  try {
+    return await fetchImpl(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Execute a Solana JSON-RPC call with automatic fallback across public RPC endpoints
  * (mitigating Cloudflare Workers egress 403/429 blocks on single public RPCs).
  */
-async function callSolanaRpc({ config, method, params, fetchImpl }) {
+async function callSolanaRpc({ config, method, params, fetchImpl, timeoutMs = 5000 }) {
   const candidates = [...new Set([config.solanaRpcUrl, ...DEFAULT_SOLANA_FALLBACK_RPCS].filter(Boolean))];
   let lastStatus = null;
   let lastError = null;
@@ -404,19 +414,24 @@ async function callSolanaRpc({ config, method, params, fetchImpl }) {
   for (const rpcUrl of candidates) {
     let res;
     try {
-      res = await fetchImpl(rpcUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "User-Agent": "Octopus-FormDIntel/2.0",
+      res = await fetchWithTimeout(
+        fetchImpl,
+        rpcUrl,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "User-Agent": "Octopus-FormDIntel/2.0",
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method,
+            params,
+          }),
         },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method,
-          params,
-        }),
-      });
+        timeoutMs
+      );
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
       continue;
@@ -510,6 +525,7 @@ export async function getSecondaryFacilitatorSupport({
   cacheKv = null,
   fetchImpl = globalThis.fetch.bind(globalThis),
   nowMs = Date.now(),
+  timeoutMs = 5000,
 }) {
   const base = config.x402FallbackFacilitatorUrl;
   if (!base || base === config.x402FacilitatorUrl) {
@@ -528,9 +544,12 @@ export async function getSecondaryFacilitatorSupport({
   }
 
   try {
-    const res = await fetchImpl(`${base}/supported`, {
-      headers: { Accept: "application/json" },
-    });
+    const res = await fetchWithTimeout(
+      fetchImpl,
+      `${base}/supported`,
+      { headers: { Accept: "application/json" } },
+      timeoutMs
+    );
     if (res.ok) {
       const json = await res.json();
       const kinds = Array.isArray(json?.kinds) ? json.kinds : [];
@@ -583,6 +602,7 @@ export async function getFacilitatorSupport({
   cacheKv = null,
   fetchImpl = globalThis.fetch.bind(globalThis),
   nowMs = Date.now(),
+  timeoutMs = 5000,
 }) {
   if (!config.x402FacilitatorUrl) {
     return {
@@ -606,9 +626,12 @@ export async function getFacilitatorSupport({
 
   for (const base of candidates) {
     try {
-      const res = await fetchImpl(`${base}/supported`, {
-        headers: { Accept: "application/json" },
-      });
+      const res = await fetchWithTimeout(
+        fetchImpl,
+        `${base}/supported`,
+        { headers: { Accept: "application/json" } },
+        timeoutMs
+      );
       if (!res.ok) continue;
       const json = await res.json();
       const kinds = Array.isArray(json?.kinds) ? json.kinds : [];
@@ -651,6 +674,7 @@ export async function getSolUsdPrice({
   cacheKv = null,
   fetchImpl = globalThis.fetch.bind(globalThis),
   nowMs = Date.now(),
+  timeoutMs = 4000,
 }) {
   const cacheKey = "price:sol_usd";
   const cached = await getCachedMeta(cacheKv, cacheKey, nowMs);
@@ -678,7 +702,12 @@ export async function getSolUsdPrice({
 
   for (const p of providers) {
     try {
-      const res = await fetchImpl(p.url, { headers: { Accept: "application/json" } });
+      const res = await fetchWithTimeout(
+        fetchImpl,
+        p.url,
+        { headers: { Accept: "application/json" } },
+        timeoutMs
+      );
       if (!res.ok) continue;
       const json = await res.json();
       const usd = p.extract(json);
@@ -1693,11 +1722,16 @@ export async function verifyX402Payment(params) {
   for (const facUrl of facilitators) {
     let verifyRes;
     try {
-      verifyRes = await fetchImpl(`${facUrl}/verify`, {
-        method: "POST",
-        headers: facilitatorHeaders,
-        body: requestBody,
-      });
+      verifyRes = await fetchWithTimeout(
+        fetchImpl,
+        `${facUrl}/verify`,
+        {
+          method: "POST",
+          headers: facilitatorHeaders,
+          body: requestBody,
+        },
+        15_000
+      );
     } catch (err) {
       lastTransportError = `x402 facilitator /verify failed: ${err instanceof Error ? err.message : String(err)}`;
       continue;
@@ -1734,11 +1768,16 @@ export async function verifyX402Payment(params) {
   if (config.x402SettleMode !== "verify-only") {
     let settleRes;
     try {
-      settleRes = await fetchImpl(`${activeFacilitator}/settle`, {
-        method: "POST",
-        headers: facilitatorHeaders,
-        body: requestBody,
-      });
+      settleRes = await fetchWithTimeout(
+        fetchImpl,
+        `${activeFacilitator}/settle`,
+        {
+          method: "POST",
+          headers: facilitatorHeaders,
+          body: requestBody,
+        },
+        15_000
+      );
     } catch (err) {
       return {
         ok: false,
