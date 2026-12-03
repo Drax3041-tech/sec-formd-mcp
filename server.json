@@ -3,7 +3,7 @@
   "name": "io.github.Drax3041-tech/sec-formd-mcp",
   "title": "SEC Form D & Crypto-ETF Intelligence",
   "description": "SEC EDGAR Form D operating-startup funding & Crypto-ETF filings over Streamable HTTP MCP.",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "websiteUrl": "https://sec-formd-intel.nguyenthanhnam-pye.workers.dev",
   "repository": {
     "url": "https://github.com/Drax3041-tech/sec-formd-mcp",

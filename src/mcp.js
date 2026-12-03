@@ -10,6 +10,12 @@
  */
 
 import { enforcePayment, getPaymentConfig, formatAtomic, buildBazaarExtension } from "./payments.js";
+import {
+  getCryptoFilingDeltaSample,
+  validateCryptoFilingDeltaParams,
+  queryCryptoFilingDeltas,
+  getCryptoFilingDeltaPack,
+} from "./filing_deltas.js";
 
 export const MCP_PROTOCOL_VERSION = "2025-03-26";
 
@@ -22,6 +28,8 @@ export function getMcpTools(env = {}) {
   const filingsPrice = `$${cfg.pricing.filings.usd} (${formatAtomic(cfg.pricing.filings.atomic6, 6)} USDT/USDC or SOL)`;
   const companyPrice = `$${cfg.pricing.company.usd} (${formatAtomic(cfg.pricing.company.atomic6, 6)} USDT/USDC or SOL)`;
   const cryptoPrice = `$${cfg.pricing.crypto_etf.usd} (${formatAtomic(cfg.pricing.crypto_etf.atomic6, 6)} USDT/USDC or SOL)`;
+  const deltaPrice = `$${cfg.pricing.crypto_filing_deltas.usd} (${formatAtomic(cfg.pricing.crypto_filing_deltas.atomic6, 6)} USDT/USDC or SOL)`;
+  const deltaPackPrice = `$${cfg.pricing.crypto_filing_delta_pack.usd} (${formatAtomic(cfg.pricing.crypto_filing_delta_pack.atomic6, 6)} USDT/USDC or SOL)`;
 
   return [
     {
@@ -141,6 +149,67 @@ export function getMcpTools(env = {}) {
         priceUsd: cfg.pricing.crypto_etf.usd,
       },
     },
+    {
+      name: "crypto_filing_delta_sample",
+      description:
+        "FREE (zero auth): Returns a dated sample (up to 3 verified SEC EDGAR filings) from the 10-issuer Crypto-ETF & Digital-Asset Treasury watchlist, explicit field definitions, watchlist CIKs, and copyable Python/Node.js JSONL loader snippets. Does not leak the full paid pack.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {},
+      },
+      annotations: {
+        readOnlyHint: true,
+        openWorldHint: false,
+        free: true,
+      },
+    },
+    {
+      name: "list_crypto_filing_deltas",
+      description: `PAID (${deltaPrice} via _meta["x402/payment"], PAYMENT-SIGNATURE, X-Solana-Tx, or X-API-Key): Query deduplicated SEC Crypto-ETF & Digital-Asset Treasury watchlist filing deltas filtered by since (YYYY-MM-DD), cik, form, category, limit (1-50), and cursor.`,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          since: { type: "string", description: "Start filing date filter (strict YYYY-MM-DD)." },
+          limit: { type: "integer", minimum: 1, maximum: 50, default: 20, description: "Max records per page (1-50)." },
+          cik: { type: "string", description: "Filter by 1-10 digit SEC CIK (e.g. 0001050446 or 1050446)." },
+          form: { type: "string", description: "Optional SEC form or comma-separated forms (e.g. 8-K,10-Q,S-3ASR)." },
+          category: {
+            type: "string",
+            enum: ["spot_crypto_etf", "crypto_treasury_and_infra"],
+            description: "Issuer category filter.",
+          },
+          cursor: { type: "string", description: "Opaque pagination cursor from a previous response." },
+          solanaTx: { type: "string", description: "Optional Solana Mainnet tx signature." },
+          paymentMemo: { type: "string", description: "Optional memo to verify inside the Solana tx." },
+          apiKey: { type: "string", description: "Optional prepaid X-API-Key." },
+        },
+      },
+      annotations: {
+        readOnlyHint: true,
+        openWorldHint: false,
+        priceUsd: cfg.pricing.crypto_filing_deltas.usd,
+      },
+    },
+    {
+      name: "get_crypto_filing_delta_pack",
+      description: `PAID (${deltaPackPrice} via _meta["x402/payment"], PAYMENT-SIGNATURE, X-Solana-Tx, or delta_pack_5+ X-API-Key): Download the full 20-business-day SEC Crypto-ETF & Treasury Filing Delta Pack (typed JSONL dataset + SHA-256 provenance manifest + verified 10-issuer watchlist CIK mapping + Python/Pandas & Node.js loaders).`,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          solanaTx: { type: "string", description: "Optional Solana Mainnet tx signature." },
+          paymentMemo: { type: "string", description: "Optional memo to verify inside the Solana tx." },
+          apiKey: { type: "string", description: "Optional prepaid X-API-Key (delta_pack_5, builder, snapshot_90d, or pro_30d)." },
+        },
+      },
+      annotations: {
+        readOnlyHint: true,
+        openWorldHint: false,
+        priceUsd: cfg.pricing.crypto_filing_delta_pack.usd,
+      },
+    },
   ];
 }
 
@@ -239,7 +308,7 @@ export async function handleMcpRequest(ctx) {
         },
         serverInfo: {
           name: "sec-formd-intel",
-          version: env.SERVICE_VERSION || "2.0.0",
+          version: env.SERVICE_VERSION || "2.1.0",
         },
       },
       corsHeaders
@@ -325,6 +394,19 @@ export async function handleMcpRequest(ctx) {
       }
     }
 
+    // 1b. Free tool: crypto_filing_delta_sample
+    if (toolName === "crypto_filing_delta_sample") {
+      const payload = getCryptoFilingDeltaSample({ baseUrl });
+      return jsonRpcResult(
+        id,
+        {
+          content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+          structuredContent: payload,
+        },
+        corsHeaders
+      );
+    }
+
     // 2. Paid MCP tools
     const paidSpecs = {
       search_formd_filings: {
@@ -342,6 +424,15 @@ export async function handleMcpRequest(ctx) {
       get_crypto_etf_filings: {
         priceTier: "crypto_etf",
         description: "MCP tool get_crypto_etf_filings — spot/futures crypto ETF & digital-asset treasury SEC filings",
+      },
+      list_crypto_filing_deltas: {
+        priceTier: "crypto_filing_deltas",
+        description: "MCP tool list_crypto_filing_deltas — filterable SEC Crypto-ETF & Treasury watchlist filing deltas ($0.05)",
+      },
+      get_crypto_filing_delta_pack: {
+        priceTier: "crypto_filing_delta_pack",
+        requiresFilingDeltaPack: true,
+        description: "MCP tool get_crypto_filing_delta_pack — full 20-business-day SEC Crypto-ETF & Treasury Filing Delta Pack ($5.00)",
       },
     };
 
@@ -370,6 +461,12 @@ export async function handleMcpRequest(ctx) {
         400
       );
     }
+    if (toolName === "list_crypto_filing_deltas") {
+      const check = validateCryptoFilingDeltaParams(args);
+      if (!check.ok) {
+        return jsonRpcError(id, -32602, `Invalid params: ${check.error}`, { code: check.code }, corsHeaders, 400);
+      }
+    }
 
     const x402MetaPayment = meta["x402/payment"] ?? args?._meta?.["x402/payment"] ?? legacyMetaPay?.paymentSignature ?? null;
     const solanaTxFallback = args.solanaTx || meta["x402/solana-tx"] || legacyMetaPay?.solanaTx || null;
@@ -382,6 +479,7 @@ export async function handleMcpRequest(ctx) {
       resourceUrl: `${baseUrl}/mcp#${toolName}`,
       description: spec.description,
       endpoint: `mcp:${toolName}`,
+      requiresFilingDeltaPack: Boolean(spec.requiresFilingDeltaPack),
       fallbackSolanaTx: solanaTxFallback,
       fallbackPaymentSignature: x402MetaPayment,
       fallbackApiKey: apiKeyFallback,
@@ -444,6 +542,14 @@ export async function handleMcpRequest(ctx) {
         resultData = await secClient.getFormDByAccession(args.accession);
       } else if (toolName === "get_company_formd_history") {
         resultData = await secClient.getCompanyFormDHistory(args.cik, { limit: args.limit });
+      } else if (toolName === "list_crypto_filing_deltas") {
+        const deltaRes = queryCryptoFilingDeltas(args);
+        if (!deltaRes.ok) {
+          return jsonRpcError(id, -32602, `Invalid params: ${deltaRes.error}`, { code: deltaRes.code }, corsHeaders, 400);
+        }
+        resultData = deltaRes.data;
+      } else if (toolName === "get_crypto_filing_delta_pack") {
+        resultData = getCryptoFilingDeltaPack({ baseUrl });
       } else {
         resultData = await secClient.searchCryptoEtfFilings({
           asset: args.asset,

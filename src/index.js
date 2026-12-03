@@ -29,6 +29,13 @@ import {
 import { buildOpenApiSpec, buildX402Manifest, buildMcpServerCard, buildLlmsTxt } from "./manifests.js";
 import { renderLandingPage } from "./landing.js";
 import { handleMcpRequest } from "./mcp.js";
+import {
+  getCryptoFilingDeltaSample,
+  validateCryptoFilingDeltaParams,
+  queryCryptoFilingDeltas,
+  getCryptoFilingDeltaPack,
+} from "./filing_deltas.js";
+import { CRYPTO_FILING_DELTAS_SNAPSHOT } from "./filing_deltas_data.js";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -225,7 +232,7 @@ export function createWorkerHandler(deps = {}) {
         return jsonResponse({
           status: "ok",
           service: env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence",
-          version: env.SERVICE_VERSION || "2.0.0",
+          version: env.SERVICE_VERSION || "2.1.0",
           origin: cleanBaseUrl,
           timestamp: new Date(nowSec * 1000).toISOString(),
           usdc_ata_initialized: dynamicState.usdcAtaInitialized,
@@ -272,11 +279,21 @@ export function createWorkerHandler(deps = {}) {
               companyUsd: cfg.pricing.company.usd,
               cryptoEtfUsd: cfg.pricing.crypto_etf.usd,
               snapshotPackUsd: cfg.pricing.snapshot_pack.usd,
+              cryptoFilingDeltasUsd: cfg.pricing.crypto_filing_deltas.usd,
+              cryptoFilingDeltaPackUsd: cfg.pricing.crypto_filing_delta_pack.usd,
               creditPacks: Object.values(CREDIT_PACK_TIERS).map((t) => ({
                 tier: t.id,
                 usd: t.usdStr,
                 calls: t.calls,
               })),
+            },
+            cryptoFilingDeltasSnapshot: {
+              packId: CRYPTO_FILING_DELTAS_SNAPSHOT.pack_id,
+              asOf: CRYPTO_FILING_DELTAS_SNAPSHOT.as_of,
+              windowStart: CRYPTO_FILING_DELTAS_SNAPSHOT.window_start,
+              windowEnd: CRYPTO_FILING_DELTAS_SNAPSHOT.window_end,
+              recordCount: CRYPTO_FILING_DELTAS_SNAPSHOT.manifest.record_count,
+              sha256Jsonl: CRYPTO_FILING_DELTAS_SNAPSHOT.manifest.sha256_jsonl,
             },
           },
         });
@@ -851,6 +868,126 @@ export function createWorkerHandler(deps = {}) {
         }
       }
 
+      // 14b. GET /v1/crypto-filing-deltas/sample — FREE dated sample (<= 3 verified records + schema + loader snippet)
+      if (pathname === "/v1/crypto-filing-deltas/sample" && request.method === "GET") {
+        const sample = getCryptoFilingDeltaSample({ baseUrl: cleanBaseUrl });
+        return jsonResponse(sample, 200, {
+          "Cache-Control": "public, max-age=120",
+        });
+      }
+
+      // 14c. GET /v1/crypto-filing-deltas — Paid filterable SEC Crypto-ETF & Treasury filing deltas ($0.05)
+      if (pathname === "/v1/crypto-filing-deltas" && request.method === "GET") {
+        const rawParams = {
+          since: url.searchParams.get("since"),
+          limit: url.searchParams.get("limit"),
+          cik: url.searchParams.get("cik"),
+          form: url.searchParams.get("form"),
+          category: url.searchParams.get("category"),
+          cursor: url.searchParams.get("cursor"),
+        };
+        const check = validateCryptoFilingDeltaParams(rawParams);
+        if (!check.ok) {
+          return jsonResponse({ error: check.error, code: check.code }, check.status || 400);
+        }
+
+        const gate = await enforcePayment({
+          request,
+          env,
+          priceTier: "crypto_filing_deltas",
+          resourceUrl: `${cleanBaseUrl}/v1/crypto-filing-deltas${url.search}`,
+          description:
+            "Filterable, deduplicated SEC Crypto-ETF & Digital-Asset Treasury watchlist filing deltas ($0.05)",
+          endpoint: "GET /v1/crypto-filing-deltas",
+          replayStore,
+          apiKeyStore,
+          fetchImpl: paymentFetch,
+          nowSeconds: nowSec,
+          extraCorsHeaders: CORS_HEADERS,
+          bazaarExtension: buildBazaarExtension({
+            method: "GET",
+            queryParams: { since: "2026-11-15", limit: "5" },
+            exampleOutput: {
+              pack_id: CRYPTO_FILING_DELTAS_SNAPSHOT.pack_id,
+              as_of: CRYPTO_FILING_DELTAS_SNAPSHOT.as_of,
+              count: 5,
+              records: [],
+              coverage_gaps: [],
+            },
+          }),
+        });
+
+        if (!gate.ok) {
+          return gate.response;
+        }
+
+        const result = queryCryptoFilingDeltas(rawParams);
+        if (!result.ok) {
+          return jsonResponse({ error: result.error, code: result.code }, result.status || 400, gate.responseHeaders);
+        }
+
+        return jsonResponse(
+          {
+            paymentReceipt: gate.receipt,
+            ...result.data,
+          },
+          200,
+          {
+            "Cache-Control": "no-store",
+            ...gate.responseHeaders,
+          }
+        );
+      }
+
+      // 14d. GET /v1/crypto-filing-deltas/packs/latest — Paid $5.00 full 20-business-day JSONL pack + SHA-256 manifest
+      if (pathname === "/v1/crypto-filing-deltas/packs/latest" && request.method === "GET") {
+        const gate = await enforcePayment({
+          request,
+          env,
+          priceTier: "crypto_filing_delta_pack",
+          resourceUrl: `${cleanBaseUrl}/v1/crypto-filing-deltas/packs/latest`,
+          description:
+            "Full 20-business-day SEC Crypto-ETF & Digital-Asset Treasury Filing Delta Pack (typed JSONL + SHA-256 manifest + watchlist CIK map + Python/Node loader)",
+          endpoint: "GET /v1/crypto-filing-deltas/packs/latest",
+          requiresFilingDeltaPack: true,
+          replayStore,
+          apiKeyStore,
+          fetchImpl: paymentFetch,
+          nowSeconds: nowSec,
+          extraCorsHeaders: CORS_HEADERS,
+          bazaarExtension: buildBazaarExtension({
+            method: "GET",
+            queryParams: {},
+            exampleOutput: {
+              pack_id: CRYPTO_FILING_DELTAS_SNAPSHOT.pack_id,
+              as_of: CRYPTO_FILING_DELTAS_SNAPSHOT.as_of,
+              manifest: {
+                record_count: CRYPTO_FILING_DELTAS_SNAPSHOT.manifest.record_count,
+                sha256_jsonl: CRYPTO_FILING_DELTAS_SNAPSHOT.manifest.sha256_jsonl,
+              },
+              jsonl: "...",
+            },
+          }),
+        });
+
+        if (!gate.ok) {
+          return gate.response;
+        }
+
+        const pack = getCryptoFilingDeltaPack({ baseUrl: cleanBaseUrl });
+        return jsonResponse(
+          {
+            paymentReceipt: gate.receipt,
+            ...pack,
+          },
+          200,
+          {
+            "Cache-Control": "no-store",
+            ...gate.responseHeaders,
+          }
+        );
+      }
+
       // 15. POST /mcp — Streamable HTTP JSON-RPC 2.0 Remote MCP Server
       if (pathname === "/mcp") {
         if (request.method === "POST") {
@@ -896,6 +1033,9 @@ export function createWorkerHandler(deps = {}) {
             "GET /v1/company/:cik",
             "GET /v1/crypto-etf",
             "GET /v1/packs/operating-startups-90d",
+            "GET /v1/crypto-filing-deltas/sample",
+            "GET /v1/crypto-filing-deltas",
+            "GET /v1/crypto-filing-deltas/packs/latest",
             "POST /v1/keys/redeem",
             "GET /v1/keys/status",
             "POST /mcp",

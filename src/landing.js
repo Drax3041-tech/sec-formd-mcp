@@ -7,8 +7,10 @@ import {
   getPaymentConfig,
   CREDIT_PACK_TIERS,
   DEFAULT_FALLBACK_SOL_USD_PRICE,
+  USDC_ATA_RENT_DISCLOSURE,
   formatAtomic,
 } from "./payments.js";
+import { CRYPTO_FILING_DELTAS_SNAPSHOT } from "./filing_deltas_data.js";
 
 function escapeHtml(str) {
   return String(str ?? "")
@@ -33,13 +35,15 @@ function buildSolanaPayUri({ recipient, amount, splToken = null, label, message 
 export function renderLandingPage(baseUrl, env = {}, dynamicState = {}) {
   const cfg = getPaymentConfig(env);
   const serviceName = env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence";
-  const version = env.SERVICE_VERSION || "2.0.0";
+  const version = env.SERVICE_VERSION || "2.1.0";
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
   const solUsd = dynamicState?.solUsdPrice || DEFAULT_FALLBACK_SOL_USD_PRICE;
   const feePayer = dynamicState?.feePayer || "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww";
 
   const filingsUsdt = formatAtomic(cfg.pricing.filings.atomic6, 6);
   const cryptoUsdt = formatAtomic(cfg.pricing.crypto_etf.atomic6, 6);
+  const deltaUsdt = formatAtomic(cfg.pricing.crypto_filing_deltas.atomic6, 6);
+  const deltaPackUsdt = formatAtomic(cfg.pricing.crypto_filing_delta_pack.atomic6, 6);
 
   const sampleFormD = JSON.stringify(
     {
@@ -201,6 +205,7 @@ export function renderLandingPage(baseUrl, env = {}, dynamicState = {}) {
   <div class="links">
     <a href="/v1/preview">Free Startup Preview (/v1/preview)</a>
     <a href="/v1/crypto-etf/preview">Free Crypto-ETF Preview (/v1/crypto-etf/preview)</a>
+    <a href="/v1/crypto-filing-deltas/sample">Free $5 Filing Delta Sample (/v1/crypto-filing-deltas/sample)</a>
     <a href="/openapi.json">OpenAPI 3.1 Spec</a>
     <a href="/.well-known/mcp/server-card.json">MCP Server Card</a>
     <a href="/.well-known/x402.json">x402 Discovery</a>
@@ -262,6 +267,24 @@ export function renderLandingPage(baseUrl, env = {}, dynamicState = {}) {
           <td>90-day cleaned Operating-Startup Form D Snapshot Pack (JSON, JSONL, CSV).</td>
         </tr>
         <tr>
+          <td><code>/v1/crypto-filing-deltas/sample</code></td>
+          <td>GET</td>
+          <td><strong style="color:var(--green)">Free</strong> (zero auth)</td>
+          <td>Dated sample (&le;3 verified SEC EDGAR filings), schema, 10-issuer watchlist CIK map, and Python/Node.js loader for the $5 Crypto-ETF Filing Delta Pack.</td>
+        </tr>
+        <tr>
+          <td><code>/v1/crypto-filing-deltas</code></td>
+          <td>GET</td>
+          <td><strong>$${escapeHtml(cfg.pricing.crypto_filing_deltas.usd)}</strong> (${escapeHtml(deltaUsdt)} USDT${usdcInit ? "/USDC" : ""} or SOL)</td>
+          <td>Filterable, deduplicated SEC Crypto-ETF &amp; Treasury watchlist filing deltas (<code>since</code>, <code>cik</code>, <code>form</code>, <code>category</code>, <code>limit</code>, <code>cursor</code>).</td>
+        </tr>
+        <tr>
+          <td><code>/v1/crypto-filing-deltas/packs/latest</code></td>
+          <td>GET</td>
+          <td><strong>$${escapeHtml(cfg.pricing.crypto_filing_delta_pack.usd)}</strong> (${escapeHtml(deltaPackUsdt)} USDT${usdcInit ? "/USDC" : ""} or <code>delta_pack_5</code>+ key)</td>
+          <td>Full 20-business-day SEC Crypto-ETF &amp; Treasury Filing Delta Pack (${CRYPTO_FILING_DELTAS_SNAPSHOT.manifest.record_count} verified filings, ${escapeHtml(CRYPTO_FILING_DELTAS_SNAPSHOT.window_start)}..${escapeHtml(CRYPTO_FILING_DELTAS_SNAPSHOT.window_end)}, typed JSONL + SHA-256 manifest + loader).</td>
+        </tr>
+        <tr>
           <td><code>/v1/keys/redeem</code></td>
           <td>POST</td>
           <td>$2 – $25 packs</td>
@@ -270,7 +293,7 @@ export function renderLandingPage(baseUrl, env = {}, dynamicState = {}) {
         <tr>
           <td><code>/mcp</code></td>
           <td>POST</td>
-          <td>Free / $0.05 – $0.15</td>
+          <td>Free / $0.05 – $5.00</td>
           <td>Remote MCP Streamable HTTP (x402 v2 <code>_meta["x402/payment"]</code>, <code>X-Solana-Tx</code>, <code>X-API-Key</code>).</td>
         </tr>
       </tbody>
@@ -279,7 +302,8 @@ export function renderLandingPage(baseUrl, env = {}, dynamicState = {}) {
 
   <h2>Instant Credit Packs via Solana Pay (No KYC)</h2>
   <div class="card">
-    <p>Click a Solana Pay link (Phantom / Solflare / Backpack), then redeem the confirmed tx signature at <code>POST ${escapeHtml(baseUrl)}/v1/keys/redeem</code> to receive your API key immediately. Direct USDC transfers automatically initialize our USDC ATA.</p>
+    <p>Send SOL, USDT, or USDC to the settlement wallet below, then redeem the confirmed tx signature at <code>POST ${escapeHtml(baseUrl)}/v1/keys/redeem</code> to receive your API key immediately. Includes the <strong>$5 Crypto-ETF Filing Delta Pack</strong> (<code>delta_pack_5</code>: full 20-business-day JSONL pack + 100 API/MCP calls).</p>
+    <p><strong>USDC notice:</strong> ${escapeHtml(USDC_ATA_RENT_DISCLOSURE)}</p>
     <table>
       <thead>
         <tr><th>Tier</th><th>Price</th><th>Entitlements</th><th>Solana Pay Links (SOL spot ~$${escapeHtml(solUsd.toFixed(2))})</th></tr>
@@ -297,14 +321,14 @@ export function renderLandingPage(baseUrl, env = {}, dynamicState = {}) {
       <p style="margin-top:6px">Paid routes return HTTP <code>402</code> with base64 <code>PAYMENT-REQUIRED</code> header + PayAI Bazaar discovery metadata. Send proof via <code>PAYMENT-SIGNATURE</code> (v2) or <code>X-PAYMENT</code> (v1).</p>
       <p><strong>Facilitator:</strong> <code>${escapeHtml(cfg.x402FacilitatorUrl)}</code><br>
       <strong>Fee Payer:</strong> <span class="mono">${escapeHtml(feePayer)}</span><br>
-      <strong>Active x402 Assets:</strong> <code>${usdcInit ? "USDC, USDT" : "USDT (USDC auto-activates when ATA initialized)"}</code></p>
+      <strong>Active x402 Assets:</strong> <code>${usdcInit ? "USDC, USDT" : "USDT only (USDC ATA uninitialized)"}</code></p>
     </div>
     <div class="card">
       <strong>Rail B: Direct Solana Mainnet Tx-Proof</strong>
       <p style="margin-top:6px">Pay directly in SOL, USDT, or USDC, then pass <code>X-Solana-Tx: &lt;signature&gt;</code> or redeem an API key.</p>
       <p><strong>Recipient Wallet (SOL):</strong><br><span class="mono">${escapeHtml(cfg.recipientWallet)}</span></p>
       <p><strong>USDT ATA (Initialized):</strong><br><span class="mono">${escapeHtml(cfg.usdtAta)}</span></p>
-      <p><strong>USDC ATA (${usdcInit ? "Initialized" : "Auto-inits on 1st direct USDC tx"}):</strong><br><span class="mono">${escapeHtml(cfg.usdcAta)}</span></p>
+      <p><strong>USDC ATA (${usdcInit ? "Initialized" : "Uninitialized — see rent notice above"}):</strong><br><span class="mono">${escapeHtml(cfg.usdcAta)}</span></p>
     </div>
   </div>
 
@@ -312,18 +336,19 @@ export function renderLandingPage(baseUrl, env = {}, dynamicState = {}) {
   <div class="card">
     <strong>1. Free live previews (zero auth):</strong>
     <pre>curl -s "${escapeHtml(baseUrl)}/v1/preview" | jq .
-curl -s "${escapeHtml(baseUrl)}/v1/crypto-etf/preview" | jq .</pre>
+curl -s "${escapeHtml(baseUrl)}/v1/crypto-etf/preview" | jq .
+curl -s "${escapeHtml(baseUrl)}/v1/crypto-filing-deltas/sample" | jq .</pre>
     <strong style="display:block;margin-top:14px">2. Inspect x402 v2 challenge &amp; redeem a Solana tx for an API key:</strong>
-    <pre>curl -i "${escapeHtml(baseUrl)}/v1/filings?state=CA&amp;limit=10"
+    <pre>curl -i "${escapeHtml(baseUrl)}/v1/crypto-filing-deltas?since=2026-11-15&amp;limit=5"
 curl -s -X POST "${escapeHtml(baseUrl)}/v1/keys/redeem" \\
   -H "Content-Type: application/json" \\
-  -d '{"signature":"&lt;SOLANA_TX_SIG&gt;","tier":"starter"}' | jq .
-curl -s -H "X-API-Key: fdi_live_..." "${escapeHtml(baseUrl)}/v1/crypto-etf?asset=SOL" | jq .</pre>
+  -d '{"signature":"&lt;SOLANA_TX_SIG&gt;","tier":"delta_pack_5"}' | jq .
+curl -s -H "X-API-Key: fdi_live_..." "${escapeHtml(baseUrl)}/v1/crypto-filing-deltas/packs/latest" | jq .</pre>
     <strong style="display:block;margin-top:14px">3. Claude Desktop / Cursor / Codex Remote MCP Config:</strong>
     <pre>${escapeHtml(mcpSnippet)}</pre>
   </div>
 
-  ${conversionPanel({wallet:cfg.recipientWallet,usdcMint:cfg.usdcMint,usdtMint:cfg.usdtMint,service:"sec-formd-intel",paid:"/v1/startups",packs:Object.values(CREDIT_PACK_TIERS).map(t=>({id:t.id,name:t.label||t.id,usd:t.usdStr,calls:t.calls,sol:(Math.ceil(t.usd / solUsd * 1e9)/1e9).toFixed(9)}))})}
+  ${conversionPanel({wallet:cfg.recipientWallet,usdcMint:cfg.usdcMint,usdtMint:cfg.usdtMint,service:"sec-formd-intel",paid:"/v1/crypto-filing-deltas/packs/latest",packs:Object.values(CREDIT_PACK_TIERS).map(t=>({id:t.id,name:t.name||t.id,usd:t.usdStr,calls:t.calls,sol:(Math.ceil(t.usd / solUsd * 1e9)/1e9).toFixed(9)}))})}
   <h2>Live Schema Examples</h2>
   <div class="grid">
     <div class="card">

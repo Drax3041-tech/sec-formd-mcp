@@ -117,6 +117,44 @@ function bindConversion(config) {
   for (const button of id("preview").querySelectorAll("[data-mint]")) button.onclick = () => {
     id("mint").value = button.dataset.mint; preview(button.dataset.mint);
   };
+  const deltaBtn = id("delta-sample-btn");
+  if (deltaBtn) {
+    deltaBtn.onclick = async () => {
+      const n = ++previewRequest;
+      id("preview-data").replaceChildren();
+      set("preview-status", "Loading $5 Crypto-ETF Filing Delta sample…");
+      try {
+        const data = await api("/v1/crypto-filing-deltas/sample");
+        if (n !== previewRequest) return;
+        const list = id("preview-data");
+        const records = Array.isArray(data.records) ? data.records : [];
+        for (const r of records) {
+          const item = row(
+            list,
+            (r.ticker ? r.ticker + " — " : "") + (r.issuer_name ?? "Unnamed issuer"),
+            [r.form ?? "Form?", r.filing_date ?? "Date?", r.amendment_status ?? "status?", "CIK " + (r.cik ?? "?")].join(" • ")
+          );
+          link(item, r.sec_url);
+        }
+        set(
+          "preview-status",
+          "Verified SEC EDGAR sample (" +
+            records.length +
+            " of " +
+            (data.total_snapshot_records ?? records.length) +
+            " filings in " +
+            (data.window_start ?? "") +
+            ".." +
+            (data.window_end ?? "") +
+            ", as_of " +
+            (data.as_of ?? "") +
+            "). Full JSONL pack: $5 (delta_pack_5)."
+        );
+      } catch (error) {
+        if (n === previewRequest) set("preview-status", error.message);
+      }
+    };
+  }
 
   id("redeem").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -173,9 +211,11 @@ export function conversionPanel({ wallet, usdcMint, usdtMint, packs, mint = fals
     '<section id="wave6-panel"><h2>Try it live, then get an API key</h2>',
     '<form id="wave6-preview" action="/"><fieldset><legend>Live free preview</legend>',
     mint ? '<label>Mint <input id="wave6-mint" autocomplete="off" spellcheck="false" maxlength="44"></label><button type="button" data-mint="2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo">PYUSD</button><button type="button" data-mint="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v">USDC</button>' : '',
-    '<button type="submit">Run live preview</button><p id="wave6-preview-status" role="status"></p><ul id="wave6-preview-data"></ul></fieldset></form>',
+    '<button type="submit">Run live preview</button>',
+    mint ? '' : '<button type="button" id="wave6-delta-sample-btn">Preview $5 Crypto-ETF Filing Delta Sample</button>',
+    '<p id="wave6-preview-status" role="status"></p><ul id="wave6-preview-data"></ul></fieldset></form>',
     '<fieldset><legend>1. Select a credit pack and pay on Solana mainnet</legend><label>Credit pack <select id="wave6-pack"></select></label><label>Asset <select id="wave6-asset"><option>USDT</option><option>USDC</option><option>SOL</option></select></label>',
-    '<p>For a first direct USDC transfer, use a Solana Pay-compatible wallet that can create the recipient token account, such as Phantom or Solflare. This is separate from x402 USDC availability. SOL amounts are estimates based on the quoted exchange rate.</p>',
+    '<p>First USDC payment to this wallet may require ~0.00149 SOL refundable token-account rent funded by sender plus network fees; SOL and USDT require no new recipient account. This is separate from x402 USDC availability (x402 currently accepts USDT only while the recipient USDC ATA is uninitialized). SOL amounts are estimates based on the quoted exchange rate.</p>',
     '<p>Wallet: <code id="wave6-wallet"></code> <button type="button" id="wave6-copy-wallet">Copy wallet address</button></p>',
     '<div id="wave6-qr"></div><p><code id="wave6-uri"></code> <button type="button" id="wave6-copy-uri">Copy Solana Pay URI</button></p><p id="wave6-copy-status" role="status"></p>',
     templates, '</fieldset>',

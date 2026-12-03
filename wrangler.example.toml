@@ -9,7 +9,7 @@ enabled = true
 
 [vars]
 SERVICE_NAME = "Octopus SEC Form D & Crypto-ETF Intelligence"
-SERVICE_VERSION = "2.0.0"
+SERVICE_VERSION = "2.1.0"
 # Leave empty so runtime resolves the live request origin dynamically via new URL(request.url).origin
 SERVICE_BASE_URL = ""
 
@@ -32,6 +32,8 @@ PRICE_FILINGS_USD = "0.05"
 PRICE_COMPANY_USD = "0.05"
 PRICE_CRYPTO_ETF_USD = "0.15"
 PRICE_SNAPSHOT_PACK_USD = "0.15"
+PRICE_CRYPTO_FILING_DELTAS_USD = "0.05"
+PRICE_CRYPTO_FILING_DELTA_PACK_USD = "5.00"
 FALLBACK_SOL_USD_PRICE = "75"
 MAX_TX_AGE_SECONDS = "3600"
 

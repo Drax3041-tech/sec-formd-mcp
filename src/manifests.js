@@ -9,9 +9,12 @@ import {
   getPaymentConfig,
   CREDIT_PACK_TIERS,
   DEFAULT_PAYAI_FEE_PAYER,
+  USDC_ATA_RENT_DISCLOSURE,
+  buildBazaarExtension,
   formatAtomic,
 } from "./payments.js";
 import { getMcpTools, MCP_PROTOCOL_VERSION } from "./mcp.js";
+import { CRYPTO_FILING_DELTAS_SNAPSHOT } from "./filing_deltas_data.js";
 
 function buildXPaymentInfo({ cfg, priceUsd, atomic6, dynamicState }) {
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
@@ -47,7 +50,7 @@ function buildXPaymentInfo({ cfg, priceUsd, atomic6, dynamicState }) {
 export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
   const cfg = getPaymentConfig(env);
   const serviceName = env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence";
-  const version = env.SERVICE_VERSION || "2.0.0";
+  const version = env.SERVICE_VERSION || "2.1.0";
 
   const authParams = [
     { name: "PAYMENT-SIGNATURE", in: "header", schema: { type: "string" }, description: "x402 v2 payment signature payload (base64 JSON)" },
@@ -227,6 +230,91 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
           },
         },
       },
+      "/v1/crypto-filing-deltas/sample": {
+        get: {
+          summary: "Free dated sample (up to 3 verified SEC EDGAR filings) + schema + Python/Node.js loader for the $5 Crypto-ETF Filing Delta Pack",
+          responses: {
+            "200": {
+              description: "Dated sample records, field definitions, 10-issuer verified watchlist, and JSONL loader snippets",
+            },
+          },
+        },
+      },
+      "/v1/crypto-filing-deltas": {
+        get: {
+          summary: "Paid filterable SEC Crypto-ETF & Digital-Asset Treasury watchlist filing deltas ($0.05)",
+          description: `Requires $${cfg.pricing.crypto_filing_deltas.usd} USD via x402 PAYMENT-SIGNATURE (USDT while USDC ATA is uninitialized), X-Solana-Tx, or X-API-Key. Public SEC EDGAR filing metadata only; publication is not SEC approval.`,
+          "x-payment-info": buildXPaymentInfo({
+            cfg,
+            priceUsd: cfg.pricing.crypto_filing_deltas.usd,
+            atomic6: cfg.pricing.crypto_filing_deltas.atomic6,
+            dynamicState,
+          }),
+          parameters: [
+            {
+              name: "since",
+              in: "query",
+              schema: { type: "string", format: "date", example: "2026-11-15" },
+              example: "2026-11-15",
+              description: "Filter filings on or after this YYYY-MM-DD date (strict validation; malformed dates return 400).",
+            },
+            {
+              name: "limit",
+              in: "query",
+              schema: { type: "integer", minimum: 1, maximum: 50, default: 20, example: 5 },
+              example: 5,
+              description: "Maximum records to return per page (1-50).",
+            },
+            {
+              name: "cik",
+              in: "query",
+              schema: { type: "string", example: "0001050446" },
+              description: "Optional SEC CIK filter (1-10 numeric digits).",
+            },
+            {
+              name: "form",
+              in: "query",
+              schema: { type: "string", example: "8-K,10-Q" },
+              description: "Optional SEC form or comma-separated forms (e.g. 8-K, 10-Q, 10-K, S-3ASR).",
+            },
+            {
+              name: "category",
+              in: "query",
+              schema: { type: "string", enum: ["spot_crypto_etf", "crypto_treasury_and_infra"] },
+              description: "Optional issuer bucket filter.",
+            },
+            {
+              name: "cursor",
+              in: "query",
+              schema: { type: "string" },
+              description: "Opaque pagination cursor returned in next_cursor.",
+            },
+            ...authParams,
+          ],
+          responses: {
+            "200": { description: "Filtered, deduplicated filing deltas with coverage_gaps and pagination cursor" },
+            "400": { description: "Invalid query parameter (e.g. malformed since date)" },
+            "402": { description: "Payment Required — x402 v2 PAYMENT-REQUIRED header + Solana tx-proof instructions" },
+          },
+        },
+      },
+      "/v1/crypto-filing-deltas/packs/latest": {
+        get: {
+          summary: "Paid $5.00 SEC Crypto-ETF & Digital-Asset Treasury Filing Delta Pack (20-business-day JSONL + SHA-256 manifest)",
+          description: `Requires $${cfg.pricing.crypto_filing_delta_pack.usd} USD via x402 PAYMENT-SIGNATURE, X-Solana-Tx, or a delta_pack_5/builder/snapshot_90d/pro_30d X-API-Key. Returns bounded 20-business-day typed JSONL, SHA-256 provenance manifest, verified 10-issuer watchlist, and loader snippets.`,
+          "x-payment-info": buildXPaymentInfo({
+            cfg,
+            priceUsd: cfg.pricing.crypto_filing_delta_pack.usd,
+            atomic6: cfg.pricing.crypto_filing_delta_pack.atomic6,
+            dynamicState,
+          }),
+          parameters: [...authParams],
+          responses: {
+            "200": { description: "Full 20-business-day typed JSONL filing delta pack with SHA-256 manifest" },
+            "402": { description: "Payment Required — zero paid JSONL leaked on unpaid calls" },
+          },
+        },
+      },
       "/v1/keys/redeem": {
         post: {
           summary: "Redeem a confirmed Solana Mainnet tx (SOL, USDT, or USDC) for a KV-backed API key pack",
@@ -283,7 +371,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
 export function buildMcpServerCard(baseUrl, env = {}, dynamicState = {}) {
   const cfg = getPaymentConfig(env);
   const serviceName = env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence";
-  const version = env.SERVICE_VERSION || "2.0.0";
+  const version = env.SERVICE_VERSION || "2.1.0";
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
 
   return {
@@ -304,7 +392,7 @@ export function buildMcpServerCard(baseUrl, env = {}, dynamicState = {}) {
     },
     authentication: {
       modes: ["x402-v2", "solana-tx-proof", "api-key"],
-      freeTools: ["preview_operating_startups"],
+      freeTools: ["preview_operating_startups", "crypto_filing_delta_sample"],
       x402MetaKey: "x402/payment",
       x402ResponseMetaKey: "x402/payment-response",
       headers: ["PAYMENT-SIGNATURE", "X-PAYMENT", "X-Solana-Tx", "X-API-Key", "Authorization"],
@@ -331,7 +419,7 @@ export function buildMcpServerCard(baseUrl, env = {}, dynamicState = {}) {
 export function buildX402Manifest(baseUrl, env = {}, dynamicState = {}) {
   const cfg = getPaymentConfig(env);
   const serviceName = env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence";
-  const version = env.SERVICE_VERSION || "2.0.0";
+  const version = env.SERVICE_VERSION || "2.1.0";
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
   const feePayer = dynamicState?.feePayer || DEFAULT_PAYAI_FEE_PAYER;
 
@@ -345,7 +433,20 @@ export function buildX402Manifest(baseUrl, env = {}, dynamicState = {}) {
       mcp: `${baseUrl}/mcp`,
       mcpServerCard: `${baseUrl}/.well-known/mcp/server-card.json`,
       category: "financial-intelligence",
-      tags: ["sec-edgar", "form-d", "crypto-etf", "startups", "fundraising", "solana", "x402", "mcp"],
+      tags: ["sec-edgar", "form-d", "crypto-etf", "filing-deltas", "startups", "fundraising", "solana", "x402", "mcp"],
+    },
+    extensions: {
+      bazaar: buildBazaarExtension({
+        method: "GET",
+        queryParams: { since: "2026-11-15", limit: "5" },
+        exampleOutput: {
+          pack_id: CRYPTO_FILING_DELTAS_SNAPSHOT.pack_id,
+          as_of: CRYPTO_FILING_DELTAS_SNAPSHOT.as_of,
+          count: 5,
+          records: [],
+          coverage_gaps: [],
+        },
+      }),
     },
     payment: {
       network: cfg.x402Network,
@@ -389,6 +490,7 @@ export function buildX402Manifest(baseUrl, env = {}, dynamicState = {}) {
               ata: cfg.usdcAta,
               ataInitialized: usdcInit,
               decimals: 6,
+              ...(usdcInit ? {} : { rentDisclosure: USDC_ATA_RENT_DISCLOSURE }),
             },
             {
               symbol: "SOL",
@@ -412,6 +514,7 @@ export function buildX402Manifest(baseUrl, env = {}, dynamicState = {}) {
             durationDays: t.durationDays,
             exports: t.exports,
             snapshotPack: t.snapshotPack,
+            filingDeltaPack: Boolean(t.filingDeltaPack),
           })),
         },
       ],
@@ -472,6 +575,59 @@ export function buildX402Manifest(baseUrl, env = {}, dynamicState = {}) {
         pricing: { usd: cfg.pricing.snapshot_pack.usd, atomic6: cfg.pricing.snapshot_pack.atomic6.toString() },
       },
       {
+        path: "/v1/crypto-filing-deltas/sample",
+        url: `${baseUrl}/v1/crypto-filing-deltas/sample`,
+        method: "GET",
+        pricing: { free: true },
+        description: "Free dated sample (<= 3 verified SEC filings), field definitions, watchlist CIKs, and loader snippets.",
+      },
+      {
+        path: "/v1/crypto-filing-deltas",
+        url: `${baseUrl}/v1/crypto-filing-deltas`,
+        method: "GET",
+        pricing: {
+          usd: cfg.pricing.crypto_filing_deltas.usd,
+          atomic6: cfg.pricing.crypto_filing_deltas.atomic6.toString(),
+          display: `${formatAtomic(cfg.pricing.crypto_filing_deltas.atomic6, 6)} USDT${usdcInit ? "/USDC" : ""}`,
+        },
+        extensions: {
+          bazaar: buildBazaarExtension({
+            method: "GET",
+            queryParams: { since: "2026-11-15", limit: "5" },
+            exampleOutput: {
+              pack_id: CRYPTO_FILING_DELTAS_SNAPSHOT.pack_id,
+              as_of: CRYPTO_FILING_DELTAS_SNAPSHOT.as_of,
+              count: 5,
+              records: [],
+            },
+          }),
+        },
+      },
+      {
+        path: "/v1/crypto-filing-deltas/packs/latest",
+        url: `${baseUrl}/v1/crypto-filing-deltas/packs/latest`,
+        method: "GET",
+        pricing: {
+          usd: cfg.pricing.crypto_filing_delta_pack.usd,
+          atomic6: cfg.pricing.crypto_filing_delta_pack.atomic6.toString(),
+          display: `${formatAtomic(cfg.pricing.crypto_filing_delta_pack.atomic6, 6)} USDT${usdcInit ? "/USDC" : ""}`,
+        },
+        extensions: {
+          bazaar: buildBazaarExtension({
+            method: "GET",
+            queryParams: {},
+            exampleOutput: {
+              pack_id: CRYPTO_FILING_DELTAS_SNAPSHOT.pack_id,
+              as_of: CRYPTO_FILING_DELTAS_SNAPSHOT.as_of,
+              manifest: {
+                record_count: CRYPTO_FILING_DELTAS_SNAPSHOT.manifest.record_count,
+                sha256_jsonl: CRYPTO_FILING_DELTAS_SNAPSHOT.manifest.sha256_jsonl,
+              },
+            },
+          }),
+        },
+      },
+      {
         path: "/mcp",
         url: `${baseUrl}/mcp`,
         method: "POST",
@@ -492,9 +648,9 @@ export function buildX402Manifest(baseUrl, env = {}, dynamicState = {}) {
 export function buildLlmsTxt(baseUrl, env = {}, dynamicState = {}) {
   const cfg = getPaymentConfig(env);
   const serviceName = env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence";
-  const version = env.SERVICE_VERSION || "2.0.0";
+  const version = env.SERVICE_VERSION || "2.1.0";
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
-  const activeX402Assets = usdcInit ? "USDC, USDT" : "USDT (USDC auto-enables when canonical ATA initializes)";
+  const activeX402Assets = usdcInit ? "USDC, USDT" : "USDT only (USDC ATA currently uninitialized)";
   const feePayer = dynamicState?.feePayer || DEFAULT_PAYAI_FEE_PAYER;
   const packLines = Object.values(CREDIT_PACK_TIERS).map(
     (t) => `- ${t.id} ($${t.usdStr} USD): ${t.calls} calls${t.durationDays ? ` / ${t.durationDays}d` : ""} — ${t.description}`
@@ -518,6 +674,7 @@ export function buildLlmsTxt(baseUrl, env = {}, dynamicState = {}) {
     "## Free Preview Endpoints (20/day/IP, no auth)",
     `- GET ${baseUrl}/v1/preview?state=CA&limit=5 — Up to 5 cleaned operating-startup Form D filings`,
     `- GET ${baseUrl}/v1/crypto-etf/preview?asset=SOL&limit=5 — Up to 5 recent Crypto-ETF & DAT SEC filings`,
+    `- GET ${baseUrl}/v1/crypto-filing-deltas/sample — Free dated sample (<= 3 verified filings), schema, 10-issuer watchlist, and Python/Node.js loader for the $5 Filing Delta Pack`,
     "",
     "## Paid REST Endpoints",
     `- GET ${baseUrl}/v1/filings ($${cfg.pricing.filings.usd}) — Filterable SEC Form D / D/A search (JSON, JSONL, CSV)`,
@@ -526,18 +683,25 @@ export function buildLlmsTxt(baseUrl, env = {}, dynamicState = {}) {
     `- GET ${baseUrl}/v1/company/{cik} ($${cfg.pricing.company.usd}) — Normalized Form D history and chronological raise deltas`,
     `- GET ${baseUrl}/v1/crypto-etf ($${cfg.pricing.crypto_etf.usd}) — Spot/Futures Crypto-ETF & Digital-Asset Treasury filings (S-1, 19b-4, 8-K, 424B3, N-1A)`,
     `- GET ${baseUrl}/v1/packs/operating-startups-90d ($${cfg.pricing.snapshot_pack.usd}) — 90-day Operating-Startup Snapshot Pack (JSON, JSONL, CSV)`,
+    `- GET ${baseUrl}/v1/crypto-filing-deltas?since=2026-11-15&limit=20 ($${cfg.pricing.crypto_filing_deltas.usd}) — Filterable, deduplicated SEC Crypto-ETF & Treasury watchlist filing deltas`,
+    `- GET ${baseUrl}/v1/crypto-filing-deltas/packs/latest ($${cfg.pricing.crypto_filing_delta_pack.usd}) — Full 20-business-day SEC Crypto-ETF & Treasury Filing Delta Pack (typed JSONL + SHA-256 manifest + watchlist CIKs + loader snippet)`,
     "",
     "## Remote MCP Tools (POST /mcp)",
     "- preview_operating_startups (FREE, 20/day/IP)",
-    `- search_operating_startups ($${cfg.pricing.startups.usd})`,
+    "- crypto_filing_delta_sample (FREE, no auth)",
+    `- search_formd_filings ($${cfg.pricing.filings.usd})`,
+    `- get_formd_filing ($${cfg.pricing.filing.usd})`,
     `- get_company_formd_history ($${cfg.pricing.company.usd})`,
     `- get_crypto_etf_filings ($${cfg.pricing.crypto_etf.usd})`,
+    `- list_crypto_filing_deltas ($${cfg.pricing.crypto_filing_deltas.usd})`,
+    `- get_crypto_filing_delta_pack ($${cfg.pricing.crypto_filing_delta_pack.usd})`,
     "",
     "## Permissionless Payment Rails (Solana Mainnet-Beta)",
     `- Network: ${cfg.x402Network}`,
     `- Settlement Wallet: ${cfg.recipientWallet}`,
     `- Rail 1 (x402 v2): Facilitator ${cfg.x402FacilitatorUrl} (feePayer ${feePayer}); active x402 assets: ${activeX402Assets}. Send PAYMENT-SIGNATURE header or MCP _meta["x402/payment"].`,
     `- Rail 2 (Direct Solana Tx Proof): Send SOL, USDT (${cfg.usdtMint}), or USDC (${cfg.usdcMint}) directly to ${cfg.recipientWallet} and pass X-Solana-Tx: <signature>.`,
+    `- USDC Note: ${USDC_ATA_RENT_DISCLOSURE}`,
     `- Rail 3 (Prepaid API Key Packs): Redeem any confirmed SOL, USDT, or USDC tx at POST ${baseUrl}/v1/keys/redeem and pass X-API-Key: <key>. Check balance at GET ${baseUrl}/v1/keys/status.`,
     ...packLines,
     "",

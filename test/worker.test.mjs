@@ -463,6 +463,9 @@ describe("Worker HTTP & MCP v2 Integration (src/index.js + src/mcp.js)", () => {
       "get_formd_filing",
       "get_company_formd_history",
       "get_crypto_etf_filings",
+      "crypto_filing_delta_sample",
+      "list_crypto_filing_deltas",
+      "get_crypto_filing_delta_pack",
     ]);
 
     // Free tool preview_operating_startups

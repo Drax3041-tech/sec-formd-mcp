@@ -24,6 +24,8 @@ export const DEFAULT_X402_FACILITATOR_URL = "https://facilitator.payai.network";
 export const DEFAULT_X402_FALLBACK_FACILITATOR_URL = "https://x402.dexter.cash";
 export const DEFAULT_PAYAI_FEE_PAYER = "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww";
 export const DEFAULT_FALLBACK_SOL_USD_PRICE = 75;
+export const USDC_ATA_RENT_DISCLOSURE =
+  "First USDC payment to this wallet may require ~0.00149 SOL refundable token-account rent funded by sender plus network fees; SOL and USDT require no new recipient account.";
 
 const ATA_CACHE_TTL_SECONDS = 300; // 5 min
 const SOL_PRICE_CACHE_TTL_SECONDS = 300; // 5 min
@@ -37,6 +39,21 @@ const SOLANA_MEMO_PROGRAMS = new Set([
 const BASE58_SIG_RE = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/;
 
 export const CREDIT_PACK_TIERS = {
+  delta_pack_5: {
+    id: "delta_pack_5",
+    name: "Crypto-ETF Filing Delta Pack ($5)",
+    usd: 5.0,
+    usdStr: "5.00",
+    atomic6: 5_000_000n,
+    calls: 100,
+    durationDays: null,
+    exports: true,
+    snapshotPack: false,
+    filingDeltaPack: true,
+    cryptoEtf: true,
+    description:
+      "Full 20-business-day SEC Crypto-ETF & Treasury Filing Delta Pack (JSONL + SHA-256 manifest) + 100 paid API/MCP calls.",
+  },
   starter: {
     id: "starter",
     name: "Starter Pack",
@@ -47,6 +64,7 @@ export const CREDIT_PACK_TIERS = {
     durationDays: null,
     exports: false,
     snapshotPack: false,
+    filingDeltaPack: false,
     cryptoEtf: true,
     description: "50 paid API/MCP calls across Form D and Crypto-ETF endpoints.",
   },
@@ -60,8 +78,9 @@ export const CREDIT_PACK_TIERS = {
     durationDays: null,
     exports: true,
     snapshotPack: false,
+    filingDeltaPack: true,
     cryptoEtf: true,
-    description: "500 paid API/MCP calls plus CSV & JSONL export support.",
+    description: "500 paid API/MCP calls + CSV/JSONL exports + Crypto-ETF Filing Delta Pack access.",
   },
   snapshot_90d: {
     id: "snapshot_90d",
@@ -73,6 +92,7 @@ export const CREDIT_PACK_TIERS = {
     durationDays: null,
     exports: true,
     snapshotPack: true,
+    filingDeltaPack: true,
     cryptoEtf: true,
     description: "Instant 90-day Operating-Startup Form D Snapshot Pack (JSONL & CSV) + 100 API calls.",
   },
@@ -86,6 +106,7 @@ export const CREDIT_PACK_TIERS = {
     durationDays: 30,
     exports: true,
     snapshotPack: true,
+    filingDeltaPack: true,
     cryptoEtf: true,
     description: "30-day Pro pass: 5,000 calls + 90-day Snapshot packs + Crypto-ETF feed.",
   },
@@ -148,6 +169,8 @@ export function getPaymentConfig(env = {}) {
   const priceCompanyUsd = String(env.PRICE_COMPANY_USD || "0.05");
   const priceCryptoEtfUsd = String(env.PRICE_CRYPTO_ETF_USD || "0.15");
   const priceSnapshotPackUsd = String(env.PRICE_SNAPSHOT_PACK_USD || "0.15");
+  const priceCryptoFilingDeltasUsd = String(env.PRICE_CRYPTO_FILING_DELTAS_USD || "0.05");
+  const priceCryptoFilingDeltaPackUsd = String(env.PRICE_CRYPTO_FILING_DELTA_PACK_USD || "5.00");
 
   const maxTxAgeSeconds = Number.isFinite(Number(env.MAX_TX_AGE_SECONDS))
     ? Number(env.MAX_TX_AGE_SECONDS)
@@ -219,6 +242,16 @@ export function getPaymentConfig(env = {}) {
         usd: priceSnapshotPackUsd,
         usdNum: Number(priceSnapshotPackUsd),
         atomic6: usdToAtomic6(priceSnapshotPackUsd),
+      },
+      crypto_filing_deltas: {
+        usd: priceCryptoFilingDeltasUsd,
+        usdNum: Number(priceCryptoFilingDeltasUsd),
+        atomic6: usdToAtomic6(priceCryptoFilingDeltasUsd),
+      },
+      crypto_filing_delta_pack: {
+        usd: priceCryptoFilingDeltaPackUsd,
+        usdNum: Number(priceCryptoFilingDeltaPackUsd),
+        atomic6: usdToAtomic6(priceCryptoFilingDeltaPackUsd),
       },
     },
   };
@@ -772,7 +805,7 @@ export function buildPaymentChallenge(params) {
           ...(usdcAtaInitialized
             ? {}
             : {
-                note: "Direct Phantom/Solflare/Solana Pay USDC transfers auto-initialize our USDC ATA; once initialized, x402 USDC activates automatically.",
+                note: USDC_ATA_RENT_DISCLOSURE,
               }),
         },
         {
@@ -1316,6 +1349,7 @@ export async function redeemApiKey({
     totalCalls: grantedTier.calls,
     exports: grantedTier.exports,
     snapshotPack: grantedTier.snapshotPack,
+    filingDeltaPack: Boolean(grantedTier.filingDeltaPack),
     cryptoEtf: grantedTier.cryptoEtf,
     createdAt: new Date(nowSeconds * 1000).toISOString(),
     expiresAt,
@@ -1347,6 +1381,7 @@ export async function verifyAndConsumeApiKey({
   apiKeyStore,
   requiresExports = false,
   requiresSnapshotPack = false,
+  requiresFilingDeltaPack = false,
   consume = true,
   nowSeconds = Math.floor(Date.now() / 1000),
 }) {
@@ -1389,6 +1424,17 @@ export async function verifyAndConsumeApiKey({
       ok: false,
       code: "API_KEY_TIER_INSUFFICIENT",
       reason: `Tier "${record.tier}" does not include the 90-day snapshot pack. Redeem snapshot_90d ($15) or pro_30d ($25), or pay $0.15 per call.`,
+    };
+  }
+
+  const hasFilingDeltaPack =
+    record.filingDeltaPack === true ||
+    ["delta_pack_5", "builder", "snapshot_90d", "pro_30d"].includes(record.tier);
+  if (requiresFilingDeltaPack && !hasFilingDeltaPack) {
+    return {
+      ok: false,
+      code: "API_KEY_TIER_INSUFFICIENT",
+      reason: `Tier "${record.tier}" does not include the $5 Crypto-ETF Filing Delta Pack. Redeem delta_pack_5 ($5), builder ($10), snapshot_90d ($15), or pro_30d ($25), or pay $5.00 via x402/X-Solana-Tx.`,
     };
   }
 
@@ -1703,6 +1749,7 @@ export async function enforcePayment(params) {
       apiKeyStore,
       requiresExports: Boolean(params.requiresExports),
       requiresSnapshotPack: Boolean(params.requiresSnapshotPack),
+      requiresFilingDeltaPack: Boolean(params.requiresFilingDeltaPack),
       nowSeconds: nowSec,
     });
     if (keyRes.ok) {
