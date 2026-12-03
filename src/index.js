@@ -18,6 +18,7 @@ import {
   getCacheKv,
   checkUsdcAtaInitialized,
   getFacilitatorSupport,
+  getSecondaryFacilitatorSupport,
   getSolUsdPrice,
   redeemApiKey,
   verifyAndConsumeApiKey,
@@ -197,16 +198,19 @@ export function createWorkerHandler(deps = {}) {
       const cfg = getPaymentConfig(env);
 
       const getDynamicState = async () => {
-        const [ataState, facSupport, solPrice] = await Promise.all([
+        const [ataState, facSupport, secFacSupport, solPrice] = await Promise.all([
           checkUsdcAtaInitialized({ config: cfg, cacheKv, fetchImpl: paymentFetch, nowMs: nowSec * 1000 }),
           getFacilitatorSupport({ config: cfg, cacheKv, fetchImpl: paymentFetch, nowMs: nowSec * 1000 }),
+          getSecondaryFacilitatorSupport({ config: cfg, cacheKv, fetchImpl: paymentFetch, nowMs: nowSec * 1000 }),
           getSolUsdPrice({ config: cfg, cacheKv, fetchImpl: paymentFetch, nowMs: nowSec * 1000 }),
         ]);
         return {
           usdcAtaInitialized: ataState.initialized,
           ataState,
           feePayer: facSupport.feePayer,
+          secondaryFeePayer: secFacSupport.feePayer || null,
           facSupport,
+          secFacSupport,
           solUsdPrice: solPrice.usd,
           solPrice,
         };
@@ -269,6 +273,7 @@ export function createWorkerHandler(deps = {}) {
               facilitator: cfg.x402FacilitatorUrl,
               fallbackFacilitator: cfg.x402FallbackFacilitatorUrl,
               feePayer: dynamicState.feePayer,
+              secondaryFeePayer: dynamicState.secondaryFeePayer,
               feePayerSource: dynamicState.facSupport.source,
               network: cfg.x402Network,
               payTo: cfg.x402PayTo,

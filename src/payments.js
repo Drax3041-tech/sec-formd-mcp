@@ -23,6 +23,7 @@ export const DEFAULT_X402_NETWORK = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 export const DEFAULT_X402_FACILITATOR_URL = "https://facilitator.payai.network";
 export const DEFAULT_X402_FALLBACK_FACILITATOR_URL = "https://x402.dexter.cash";
 export const DEFAULT_PAYAI_FEE_PAYER = "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww";
+export const DEFAULT_DEXTER_FEE_PAYER = "DeXterR2kQm8AvRHnNPatWkE46TfAcMeBDjb6FySoAb8";
 export const DEFAULT_FALLBACK_SOL_USD_PRICE = 75;
 export const USDC_ATA_RENT_DISCLOSURE =
   "First USDC payment to this wallet may require ~0.00149 SOL refundable token-account rent funded by sender plus network fees; SOL and USDT require no new recipient account.";
@@ -492,11 +493,86 @@ export async function checkUsdcAtaInitialized({
       slot: rpc.result.context?.slot ?? null,
       checkedAt: new Date(nowMs).toISOString(),
     };
-    await putCachedMeta(cacheKv, cacheKey, result, ATA_CACHE_TTL_SECONDS, nowMs);
+    const ttl = initialized ? 86_400 : ATA_CACHE_TTL_SECONDS;
+    await putCachedMeta(cacheKv, cacheKey, result, ttl, nowMs);
     return { ...result, cached: false };
   }
 
   return { initialized: false, source: "rpc_unavailable_fail_closed", slot: null, cached: false };
+}
+
+/**
+ * Dynamically fetch and cache `/supported` from the secondary facilitator (Dexter)
+ * so `accepts[]` can advertise both PayAI and Dexter feePayers for Solana USDC.
+ */
+export async function getSecondaryFacilitatorSupport({
+  config,
+  cacheKv = null,
+  fetchImpl = globalThis.fetch.bind(globalThis),
+  nowMs = Date.now(),
+}) {
+  const base = config.x402FallbackFacilitatorUrl;
+  if (!base || base === config.x402FacilitatorUrl) {
+    return {
+      configured: false,
+      facilitatorUrl: null,
+      feePayer: null,
+      source: "unconfigured",
+    };
+  }
+
+  const cacheKey = `x402:supported:secondary:${base}:${config.x402Network}`;
+  const cached = await getCachedMeta(cacheKv, cacheKey, nowMs);
+  if (cached && cached.feePayer) {
+    return { ...cached, cached: true };
+  }
+
+  try {
+    const res = await fetchImpl(`${base}/supported`, {
+      headers: { Accept: "application/json" },
+    });
+    if (res.ok) {
+      const json = await res.json();
+      const kinds = Array.isArray(json?.kinds) ? json.kinds : [];
+      const exactV2 =
+        kinds.find(
+          (k) => k.x402Version === 2 && k.scheme === "exact" && k.network === config.x402Network
+        ) ||
+        kinds.find((k) => k.scheme === "exact" && String(k.network || "").includes("solana"));
+      const feePayer = exactV2?.extra?.feePayer;
+      if (feePayer) {
+        const result = {
+          configured: true,
+          facilitatorUrl: base,
+          feePayer,
+          source: "secondary_supported",
+          fetchedAt: new Date(nowMs).toISOString(),
+        };
+        await putCachedMeta(cacheKv, cacheKey, result, SUPPORTED_CACHE_TTL_SECONDS, nowMs);
+        return { ...result, cached: false };
+      }
+    }
+  } catch {
+    // Fall through to static Dexter fallback when configured for Dexter
+  }
+
+  if (base.includes("dexter.cash")) {
+    return {
+      configured: true,
+      facilitatorUrl: base,
+      feePayer: DEFAULT_DEXTER_FEE_PAYER,
+      source: "static_fallback",
+      cached: false,
+    };
+  }
+
+  return {
+    configured: false,
+    facilitatorUrl: base,
+    feePayer: null,
+    source: "unavailable",
+    cached: false,
+  };
 }
 
 /**
@@ -706,6 +782,7 @@ export function buildPaymentChallenge(params) {
     details,
     usdcAtaInitialized = false,
     feePayer = DEFAULT_PAYAI_FEE_PAYER,
+    secondaryFeePayer = null,
     solUsdPrice = DEFAULT_FALLBACK_SOL_USD_PRICE,
     bazaarExtension = null,
   } = params;
@@ -749,7 +826,20 @@ export function buildPaymentChallenge(params) {
     },
   };
 
-  const accepts = usdcAtaInitialized ? [usdcOption, usdtOption] : [usdtOption];
+  const usdcSecondaryOption =
+    usdcAtaInitialized && secondaryFeePayer && secondaryFeePayer !== feePayer
+      ? {
+          ...usdcOption,
+          extra: {
+            ...usdcOption.extra,
+            feePayer: secondaryFeePayer,
+          },
+        }
+      : null;
+
+  const accepts = usdcAtaInitialized
+    ? [usdcOption, ...(usdcSecondaryOption ? [usdcSecondaryOption] : []), usdtOption]
+    : [usdtOption];
 
   const x402Payload = {
     x402Version: 2,
@@ -1479,6 +1569,7 @@ export async function verifyX402Payment(params) {
     fetchImpl = globalThis.fetch.bind(globalThis),
     usdcAtaInitialized,
     feePayer,
+    secondaryFeePayer,
     bazaarExtension = null,
   } = params;
 
@@ -1514,6 +1605,14 @@ export async function verifyX402Payment(params) {
       : (await checkUsdcAtaInitialized({ config, cacheKv, fetchImpl })).initialized;
   const resolvedFeePayer =
     feePayer || (await getFacilitatorSupport({ config, cacheKv, fetchImpl })).feePayer || DEFAULT_PAYAI_FEE_PAYER;
+  const requestedAsset = paymentPayload?.accepted?.asset || paymentPayload?.asset || config.usdtMint;
+  const requestedFeePayer = paymentPayload?.accepted?.extra?.feePayer || null;
+  const resolvedSecondaryFeePayer =
+    secondaryFeePayer !== undefined
+      ? secondaryFeePayer
+      : feePayer !== undefined && !requestedFeePayer
+        ? null
+        : (await getSecondaryFacilitatorSupport({ config, cacheKv, fetchImpl })).feePayer;
 
   const { x402Payload } = buildPaymentChallenge({
     config,
@@ -1522,11 +1621,16 @@ export async function verifyX402Payment(params) {
     description,
     usdcAtaInitialized: ataInit,
     feePayer: resolvedFeePayer,
+    secondaryFeePayer: resolvedSecondaryFeePayer,
     bazaarExtension,
   });
 
-  const requestedAsset = paymentPayload?.accepted?.asset || paymentPayload?.asset || config.usdtMint;
-  const matchedRequirement = x402Payload.accepts.find((a) => a.asset === requestedAsset);
+  const matchedRequirement =
+    (requestedFeePayer
+      ? x402Payload.accepts.find(
+          (a) => a.asset === requestedAsset && a.extra?.feePayer === requestedFeePayer
+        )
+      : null) || x402Payload.accepts.find((a) => a.asset === requestedAsset);
   if (!matchedRequirement) {
     if (requestedAsset === config.usdcMint && !ataInit) {
       return {
@@ -1566,13 +1670,21 @@ export async function verifyX402Payment(params) {
     paymentRequirements: matchedRequirement,
   });
 
-  const facilitators = [config.x402FacilitatorUrl];
-  if (
-    config.x402FallbackFacilitatorUrl &&
-    config.x402FallbackFacilitatorUrl !== config.x402FacilitatorUrl
-  ) {
-    facilitators.push(config.x402FallbackFacilitatorUrl);
-  }
+  const isSecondaryMatched =
+    Boolean(resolvedSecondaryFeePayer) &&
+    resolvedSecondaryFeePayer !== resolvedFeePayer &&
+    matchedRequirement.extra?.feePayer === resolvedSecondaryFeePayer &&
+    Boolean(config.x402FallbackFacilitatorUrl);
+
+  const facilitators = isSecondaryMatched
+    ? [config.x402FallbackFacilitatorUrl]
+    : [
+        config.x402FacilitatorUrl,
+        ...(config.x402FallbackFacilitatorUrl &&
+        config.x402FallbackFacilitatorUrl !== config.x402FacilitatorUrl
+          ? [config.x402FallbackFacilitatorUrl]
+          : []),
+      ];
 
   let verifyJson = null;
   let activeFacilitator = null;
@@ -1725,9 +1837,10 @@ export async function enforcePayment(params) {
   const expectedMemo = headers.get("x-payment-memo") || params.fallbackMemo || null;
 
   // Dynamic rail readiness (cached in KV)
-  const [ataState, facSupport, solPrice] = await Promise.all([
+  const [ataState, facSupport, secFacSupport, solPrice] = await Promise.all([
     checkUsdcAtaInitialized({ config, cacheKv, fetchImpl, nowMs: nowSec * 1000 }),
     getFacilitatorSupport({ config, cacheKv, fetchImpl, nowMs: nowSec * 1000 }),
+    getSecondaryFacilitatorSupport({ config, cacheKv, fetchImpl, nowMs: nowSec * 1000 }),
     getSolUsdPrice({ config, cacheKv, fetchImpl, nowMs: nowSec * 1000 }),
   ]);
 
@@ -1738,6 +1851,7 @@ export async function enforcePayment(params) {
     description: params.description,
     usdcAtaInitialized: ataState.initialized,
     feePayer: facSupport.feePayer || DEFAULT_PAYAI_FEE_PAYER,
+    secondaryFeePayer: secFacSupport.feePayer || null,
     solUsdPrice: solPrice.usd,
     bazaarExtension: params.bazaarExtension || null,
   };
@@ -1837,6 +1951,7 @@ export async function enforcePayment(params) {
       fetchImpl,
       usdcAtaInitialized: ataState.initialized,
       feePayer: facSupport.feePayer || DEFAULT_PAYAI_FEE_PAYER,
+      secondaryFeePayer: secFacSupport.feePayer || null,
       bazaarExtension: params.bazaarExtension,
     });
 

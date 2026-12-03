@@ -19,6 +19,7 @@ import { CRYPTO_FILING_DELTAS_SNAPSHOT } from "./filing_deltas_data.js";
 function buildXPaymentInfo({ cfg, priceUsd, atomic6, dynamicState }) {
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
   const feePayer = dynamicState?.feePayer || DEFAULT_PAYAI_FEE_PAYER;
+  const secondaryFeePayer = dynamicState?.secondaryFeePayer || null;
   const activeAssets = usdcInit
     ? [
         { symbol: "USDC", mint: cfg.usdcMint, ata: cfg.usdcAta, amountAtomic: atomic6.toString(), decimals: 6 },
@@ -38,7 +39,14 @@ function buildXPaymentInfo({ cfg, priceUsd, atomic6, dynamicState }) {
     payTo: cfg.x402PayTo,
     facilitator: cfg.x402FacilitatorUrl || undefined,
     fallbackFacilitator: cfg.x402FallbackFacilitatorUrl || undefined,
+    facilitators: [
+      cfg.x402FacilitatorUrl,
+      ...(secondaryFeePayer && secondaryFeePayer !== feePayer && cfg.x402FallbackFacilitatorUrl
+        ? [cfg.x402FallbackFacilitatorUrl]
+        : []),
+    ].filter(Boolean),
     feePayer,
+    ...(secondaryFeePayer && secondaryFeePayer !== feePayer ? { feePayers: [feePayer, secondaryFeePayer] } : {}),
     assets: activeAssets,
     directSolanaAssets: ["USDT", "USDC", "SOL"],
   };
@@ -66,6 +74,8 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
       version,
       description:
         "Real-time SEC EDGAR Form D & D/A operating-startup intelligence and Crypto-ETF / Digital-Asset Treasury filings API + Remote MCP server. Automatically strips Pooled Investment Funds & SPVs. Permissionless payment via PayAI x402 v2, direct Solana Mainnet tx-proof (SOL/USDT/USDC), or prepaid credit-pack API keys.",
+      "x-guidance":
+        "Free unauthenticated previews: GET /v1/preview (operating-startup Form D raises, 20/day/IP), GET /v1/crypto-etf/preview (Crypto-ETF & DAT filings, 20/day/IP), and GET /v1/crypto-filing-deltas/sample (3 verified watchlist filings + JSONL loader). Paid endpoints use x402 v2 PAYMENT-SIGNATURE (Solana Mainnet USDC or USDT via PayAI or Dexter), X-Solana-Tx (SOL/USDT/USDC), or X-API-Key (redeemed via POST /v1/keys/redeem). Paid Form D queries: GET /v1/filings ($0.05), GET /v1/startups ($0.05), GET /v1/filings/{accession} ($0.05), GET /v1/company/{cik} ($0.05). Paid Crypto-ETF queries: GET /v1/crypto-etf ($0.15), GET /v1/crypto-filing-deltas ($0.05), GET /v1/crypto-filing-deltas/packs/latest ($5.00 20-day JSONL + SHA-256 manifest).",
     },
     servers: [{ url: baseUrl }],
     paths: {
@@ -243,7 +253,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
       "/v1/crypto-filing-deltas": {
         get: {
           summary: "Paid filterable SEC Crypto-ETF & Digital-Asset Treasury watchlist filing deltas ($0.05)",
-          description: `Requires $${cfg.pricing.crypto_filing_deltas.usd} USD via x402 PAYMENT-SIGNATURE (USDT while USDC ATA is uninitialized), X-Solana-Tx, or X-API-Key. Public SEC EDGAR filing metadata only; publication is not SEC approval.`,
+          description: `Requires $${cfg.pricing.crypto_filing_deltas.usd} USD via x402 PAYMENT-SIGNATURE (${dynamicState?.usdcAtaInitialized ? "USDC or USDT" : "USDT while USDC ATA is uninitialized"}), X-Solana-Tx, or X-API-Key. Public SEC EDGAR filing metadata only; publication is not SEC approval.`,
           "x-payment-info": buildXPaymentInfo({
             cfg,
             priceUsd: cfg.pricing.crypto_filing_deltas.usd,
@@ -373,6 +383,8 @@ export function buildMcpServerCard(baseUrl, env = {}, dynamicState = {}) {
   const serviceName = env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence";
   const version = env.SERVICE_VERSION || "2.1.0";
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
+  const feePayer = dynamicState?.feePayer || DEFAULT_PAYAI_FEE_PAYER;
+  const secondaryFeePayer = dynamicState?.secondaryFeePayer || null;
 
   return {
     schemaVersion: "1.0",
@@ -402,7 +414,9 @@ export function buildMcpServerCard(baseUrl, env = {}, dynamicState = {}) {
       network: cfg.x402Network,
       payTo: cfg.x402PayTo,
       facilitator: cfg.x402FacilitatorUrl || null,
-      feePayer: dynamicState?.feePayer || DEFAULT_PAYAI_FEE_PAYER,
+      fallbackFacilitator: cfg.x402FallbackFacilitatorUrl || null,
+      feePayer,
+      ...(secondaryFeePayer && secondaryFeePayer !== feePayer ? { secondaryFeePayer } : {}),
       usdcAtaInitialized: usdcInit,
       activeX402Assets: usdcInit ? ["USDC", "USDT"] : ["USDT"],
     },
@@ -422,6 +436,7 @@ export function buildX402Manifest(baseUrl, env = {}, dynamicState = {}) {
   const version = env.SERVICE_VERSION || "2.1.0";
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
   const feePayer = dynamicState?.feePayer || DEFAULT_PAYAI_FEE_PAYER;
+  const secondaryFeePayer = dynamicState?.secondaryFeePayer || null;
 
   return {
     x402Version: 2,
@@ -454,6 +469,7 @@ export function buildX402Manifest(baseUrl, env = {}, dynamicState = {}) {
       facilitator: cfg.x402FacilitatorUrl || null,
       fallbackFacilitator: cfg.x402FallbackFacilitatorUrl || null,
       feePayer,
+      ...(secondaryFeePayer && secondaryFeePayer !== feePayer ? { secondaryFeePayer } : {}),
       usdcAtaInitialized: usdcInit,
       activeX402Assets: usdcInit ? [cfg.usdcMint, cfg.usdtMint] : [cfg.usdtMint],
       rails: [
@@ -466,6 +482,7 @@ export function buildX402Manifest(baseUrl, env = {}, dynamicState = {}) {
           facilitator: cfg.x402FacilitatorUrl,
           fallbackFacilitator: cfg.x402FallbackFacilitatorUrl,
           feePayer,
+          ...(secondaryFeePayer && secondaryFeePayer !== feePayer ? { secondaryFeePayer } : {}),
           activeAssets: usdcInit ? ["USDC", "USDT"] : ["USDT"],
         },
         {
@@ -652,6 +669,11 @@ export function buildLlmsTxt(baseUrl, env = {}, dynamicState = {}) {
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
   const activeX402Assets = usdcInit ? "USDC, USDT" : "USDT only (USDC ATA currently uninitialized)";
   const feePayer = dynamicState?.feePayer || DEFAULT_PAYAI_FEE_PAYER;
+  const secondaryFeePayer = dynamicState?.secondaryFeePayer || null;
+  const facNote =
+    secondaryFeePayer && secondaryFeePayer !== feePayer
+      ? `Facilitators ${cfg.x402FacilitatorUrl} (feePayer ${feePayer}) & ${cfg.x402FallbackFacilitatorUrl} (feePayer ${secondaryFeePayer})`
+      : `Facilitator ${cfg.x402FacilitatorUrl} (feePayer ${feePayer})`;
   const packLines = Object.values(CREDIT_PACK_TIERS).map(
     (t) => `- ${t.id} ($${t.usdStr} USD): ${t.calls} calls${t.durationDays ? ` / ${t.durationDays}d` : ""} — ${t.description}`
   );
@@ -699,7 +721,7 @@ export function buildLlmsTxt(baseUrl, env = {}, dynamicState = {}) {
     "## Permissionless Payment Rails (Solana Mainnet-Beta)",
     `- Network: ${cfg.x402Network}`,
     `- Settlement Wallet: ${cfg.recipientWallet}`,
-    `- Rail 1 (x402 v2): Facilitator ${cfg.x402FacilitatorUrl} (feePayer ${feePayer}); active x402 assets: ${activeX402Assets}. Send PAYMENT-SIGNATURE header or MCP _meta["x402/payment"].`,
+    `- Rail 1 (x402 v2): ${facNote}; active x402 assets: ${activeX402Assets}. Send PAYMENT-SIGNATURE header or MCP _meta["x402/payment"].`,
     `- Rail 2 (Direct Solana Tx Proof): Send SOL, USDT (${cfg.usdtMint}), or USDC (${cfg.usdcMint}) directly to ${cfg.recipientWallet} and pass X-Solana-Tx: <signature>.`,
     `- USDC Note: ${USDC_ATA_RENT_DISCLOSURE}`,
     `- Rail 3 (Prepaid API Key Packs): Redeem any confirmed SOL, USDT, or USDC tx at POST ${baseUrl}/v1/keys/redeem and pass X-API-Key: <key>. Check balance at GET ${baseUrl}/v1/keys/status.`,

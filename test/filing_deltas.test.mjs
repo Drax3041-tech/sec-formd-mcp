@@ -464,6 +464,7 @@ describe("SEC Crypto ETF/Treasury Filing Delta Pack v2.1.0", () => {
 
     const openApi = await (await worker.fetch(new Request(`${origin}/openapi.json`), env)).json();
     assert.equal(openApi.info.version, "2.1.0");
+    assert.ok(typeof openApi.info["x-guidance"] === "string" && openApi.info["x-guidance"].includes("PayAI or Dexter"));
     assert.ok(openApi.paths["/v1/crypto-filing-deltas/sample"]);
     assert.ok(openApi.paths["/v1/crypto-filing-deltas"].get["x-payment-info"]);
     assert.ok(openApi.paths["/v1/crypto-filing-deltas/packs/latest"].get["x-payment-info"]);

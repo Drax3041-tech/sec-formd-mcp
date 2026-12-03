@@ -7,9 +7,11 @@ import {
   DEFAULT_USDC_ATA,
   DEFAULT_USDC_MINT,
   DEFAULT_PAYAI_FEE_PAYER,
+  DEFAULT_DEXTER_FEE_PAYER,
   getPaymentConfig,
   checkUsdcAtaInitialized,
   getFacilitatorSupport,
+  getSecondaryFacilitatorSupport,
   getSolUsdPrice,
   usdToMinLamports,
   buildPaymentRequiredResponse,
@@ -486,6 +488,87 @@ describe("Dual-Rail Payment Gate & Credit Packs (src/payments.js)", () => {
     });
     assert.equal(replay.ok, false);
     assert.equal(replay.code, "PAYMENT_REPLAY_DETECTED");
+  });
+
+  it("advertises both PayAI and Dexter USDC feePayers when USDC ATA is initialized and routes Dexter feePayer payloads to x402.dexter.cash", async () => {
+    const config = getPaymentConfig({});
+    const replayStore = new ReplayStore();
+    const calls = [];
+    const multiFacFetch = async (url) => {
+      calls.push(url);
+      if (url === "https://facilitator.payai.network/supported") {
+        return new Response(
+          JSON.stringify({
+            kinds: [{ x402Version: 2, scheme: "exact", network: config.x402Network, extra: { feePayer: DEFAULT_PAYAI_FEE_PAYER } }],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url === "https://x402.dexter.cash/supported") {
+        return new Response(
+          JSON.stringify({
+            kinds: [{ x402Version: 2, scheme: "exact", network: config.x402Network, extra: { feePayer: DEFAULT_DEXTER_FEE_PAYER } }],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url === "https://x402.dexter.cash/verify") {
+        return new Response(JSON.stringify({ isValid: true, payer: PAYER_WALLET }), { status: 200 });
+      }
+      if (url === "https://x402.dexter.cash/settle") {
+        return new Response(JSON.stringify({ success: true, transaction: VALID_SIG_3, payer: PAYER_WALLET }), { status: 200 });
+      }
+      return new Response("Unexpected call", { status: 500 });
+    };
+
+    const primary = await getFacilitatorSupport({ config, fetchImpl: multiFacFetch, nowMs: NOW_SEC * 1000 });
+    const secondary = await getSecondaryFacilitatorSupport({ config, fetchImpl: multiFacFetch, nowMs: NOW_SEC * 1000 });
+    assert.equal(primary.feePayer, DEFAULT_PAYAI_FEE_PAYER);
+    assert.equal(secondary.feePayer, DEFAULT_DEXTER_FEE_PAYER);
+
+    const challenge = buildPaymentRequiredResponse({
+      config,
+      priceTier: "filings",
+      resourceUrl: "https://example.workers.dev/v1/filings",
+      description: "Test filings",
+      usdcAtaInitialized: true,
+      feePayer: primary.feePayer,
+      secondaryFeePayer: secondary.feePayer,
+    });
+    const decoded = JSON.parse(decodeBase64Utf8(challenge.headers.get("PAYMENT-REQUIRED")));
+    assert.equal(decoded.accepts.length, 3);
+    assert.equal(decoded.accepts[0].asset, DEFAULT_USDC_MINT);
+    assert.equal(decoded.accepts[0].extra.feePayer, DEFAULT_PAYAI_FEE_PAYER);
+    assert.equal(decoded.accepts[1].asset, DEFAULT_USDC_MINT);
+    assert.equal(decoded.accepts[1].extra.feePayer, DEFAULT_DEXTER_FEE_PAYER);
+    assert.equal(decoded.accepts[2].asset, DEFAULT_USDT_MINT);
+
+    const dexterPayload = encodeBase64Utf8(
+      JSON.stringify({
+        x402Version: 2,
+        accepted: { asset: DEFAULT_USDC_MINT, extra: { feePayer: DEFAULT_DEXTER_FEE_PAYER } },
+        payload: { transaction: "dexter_signed_tx" },
+      })
+    );
+    const verified = await verifyX402Payment({
+      headerValue: dexterPayload,
+      headerName: "PAYMENT-SIGNATURE",
+      config,
+      priceTier: "filings",
+      resourceUrl: "https://example.workers.dev/v1/filings",
+      description: "Test filings",
+      replayStore,
+      usdcAtaInitialized: true,
+      feePayer: primary.feePayer,
+      secondaryFeePayer: secondary.feePayer,
+      fetchImpl: multiFacFetch,
+    });
+    assert.equal(verified.ok, true);
+    assert.equal(verified.receipt.facilitator, "https://x402.dexter.cash");
+    assert.equal(verified.receipt.asset, "USDC");
+    assert.ok(calls.includes("https://x402.dexter.cash/verify"));
+    assert.ok(calls.includes("https://x402.dexter.cash/settle"));
+    assert.equal(calls.includes("https://facilitator.payai.network/verify"), false);
   });
 
   it("redeems credit-pack API keys for SOL/USDT/USDC, prevents tx replay, and enforces tier quotas & feature gates", async () => {
