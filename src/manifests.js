@@ -20,6 +20,7 @@ function buildXPaymentInfo({ cfg, priceUsd, atomic6, dynamicState }) {
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
   const feePayer = dynamicState?.feePayer || DEFAULT_PAYAI_FEE_PAYER;
   const secondaryFeePayer = dynamicState?.secondaryFeePayer || null;
+  const normalizedAmount = Number(priceUsd).toFixed(2);
   const activeAssets = usdcInit
     ? [
         { symbol: "USDC", mint: cfg.usdcMint, ata: cfg.usdcAta, amountAtomic: atomic6.toString(), decimals: 6 },
@@ -30,12 +31,17 @@ function buildXPaymentInfo({ cfg, priceUsd, atomic6, dynamicState }) {
       ];
 
   return {
-    protocols: ["x402", "solana-tx-proof", "api-key"],
+    protocols: ["x402"],
     x402Version: 2,
     pricingMode: "fixed",
-    price: `$${priceUsd}`,
+    price: {
+      amount: normalizedAmount,
+      currency: usdcInit ? "USDC" : "USDT",
+      chain: "solana",
+    },
     priceUsd: Number(priceUsd),
     network: cfg.x402Network,
+    networks: ["solana"],
     payTo: cfg.x402PayTo,
     facilitator: cfg.x402FacilitatorUrl || undefined,
     fallbackFacilitator: cfg.x402FallbackFacilitatorUrl || undefined,
@@ -49,6 +55,7 @@ function buildXPaymentInfo({ cfg, priceUsd, atomic6, dynamicState }) {
     ...(secondaryFeePayer && secondaryFeePayer !== feePayer ? { feePayers: [feePayer, secondaryFeePayer] } : {}),
     assets: activeAssets,
     directSolanaAssets: ["USDT", "USDC", "SOL"],
+    alternativeAuth: ["solana-tx-proof", "api-key"],
   };
 }
 
@@ -95,6 +102,12 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
         get: {
           summary: "Machine-readable x402 v2 and Solana payment discovery manifest",
           responses: { "200": { description: "x402 discovery manifest" } },
+        },
+      },
+      "/.well-known/x402": {
+        get: {
+          summary: "Standard x402 well-known discovery document (version 1 resources list)",
+          responses: { "200": { description: "x402 v1 resource URL list" } },
         },
       },
       "/.well-known/mcp/server-card.json": {
@@ -160,7 +173,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
           summary: "Paid single Form D / D/A filing lookup by accession number",
           "x-payment-info": buildXPaymentInfo({ cfg, priceUsd: cfg.pricing.filings.usd, atomic6: cfg.pricing.filings.atomic6, dynamicState }),
           parameters: [
-            { name: "accession", in: "path", required: true, schema: { type: "string" }, description: "SEC accession number (NNNNNNNNNN-NN-NNNNNN)" },
+            { name: "accession", in: "path", required: true, schema: { type: "string", example: "0002168209-26-000001" }, example: "0002168209-26-000001", description: "SEC accession number (NNNNNNNNNN-NN-NNNNNN)" },
             ...authParams,
           ],
           responses: {
@@ -195,7 +208,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
           summary: "Paid normalized Form D history and chronological raise deltas for a CIK",
           "x-payment-info": buildXPaymentInfo({ cfg, priceUsd: cfg.pricing.company.usd, atomic6: cfg.pricing.company.atomic6, dynamicState }),
           parameters: [
-            { name: "cik", in: "path", required: true, schema: { type: "string" } },
+            { name: "cik", in: "path", required: true, schema: { type: "string", example: "0002168209" }, example: "0002168209" },
             { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 30, default: 15 } },
             ...authParams,
           ],
@@ -430,6 +443,22 @@ export function buildMcpServerCard(baseUrl, env = {}, dynamicState = {}) {
 /**
  * Build `/.well-known/x402.json` discovery manifest.
  */
+export function buildWellKnownX402(baseUrl) {
+  return {
+    version: 1,
+    resources: [
+      `${baseUrl}/v1/filings?limit=5`,
+      `${baseUrl}/v1/startups?limit=5`,
+      `${baseUrl}/v1/filings/0002168209-26-000001`,
+      `${baseUrl}/v1/company/0002168209?limit=5`,
+      `${baseUrl}/v1/crypto-etf?asset=SOL&limit=5`,
+      `${baseUrl}/v1/packs/operating-startups-90d?limit=5`,
+      `${baseUrl}/v1/crypto-filing-deltas?since=2026-11-15&limit=5`,
+      `${baseUrl}/v1/crypto-filing-deltas/packs/latest`,
+    ],
+  };
+}
+
 export function buildX402Manifest(baseUrl, env = {}, dynamicState = {}) {
   const cfg = getPaymentConfig(env);
   const serviceName = env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence";

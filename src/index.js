@@ -27,7 +27,7 @@ import {
   CREDIT_PACK_TIERS,
   formatAtomic,
 } from "./payments.js";
-import { buildOpenApiSpec, buildX402Manifest, buildMcpServerCard, buildLlmsTxt } from "./manifests.js";
+import { buildOpenApiSpec, buildWellKnownX402, buildX402Manifest, buildMcpServerCard, buildLlmsTxt } from "./manifests.js";
 import { renderLandingPage } from "./landing.js";
 import { handleMcpRequest } from "./mcp.js";
 import {
@@ -324,6 +324,13 @@ export function createWorkerHandler(deps = {}) {
       if (pathname === "/.well-known/x402.json" && request.method === "GET") {
         const dynamicState = await getDynamicState();
         return jsonResponse(buildX402Manifest(cleanBaseUrl, env, dynamicState), 200, {
+          "Cache-Control": "public, max-age=120",
+        });
+      }
+
+      // 5a. GET /.well-known/x402
+      if (pathname === "/.well-known/x402" && request.method === "GET") {
+        return jsonResponse(buildWellKnownX402(cleanBaseUrl), 200, {
           "Cache-Control": "public, max-age=120",
         });
       }
@@ -1029,6 +1036,7 @@ export function createWorkerHandler(deps = {}) {
             "GET /llms.txt",
             "GET /openapi.json",
             "GET /.well-known/mcp/server-card.json",
+            "GET /.well-known/x402",
             "GET /.well-known/x402.json",
             "GET /v1/preview",
             "GET /v1/crypto-etf/preview",

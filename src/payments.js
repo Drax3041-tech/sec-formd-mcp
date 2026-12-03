@@ -547,7 +547,7 @@ export async function getSecondaryFacilitatorSupport({
     const res = await fetchWithTimeout(
       fetchImpl,
       `${base}/supported`,
-      { headers: { Accept: "application/json" } },
+      { headers: { Accept: "application/json", "User-Agent": "Octopus-FormDIntel/2.1" } },
       timeoutMs
     );
     if (res.ok) {
@@ -602,7 +602,7 @@ export async function getFacilitatorSupport({
   cacheKv = null,
   fetchImpl = globalThis.fetch.bind(globalThis),
   nowMs = Date.now(),
-  timeoutMs = 5000,
+  timeoutMs = 7000,
 }) {
   if (!config.x402FacilitatorUrl) {
     return {
@@ -615,7 +615,7 @@ export async function getFacilitatorSupport({
 
   const cacheKey = `x402:supported:${config.x402FacilitatorUrl}:${config.x402Network}`;
   const cached = await getCachedMeta(cacheKv, cacheKey, nowMs);
-  if (cached && cached.feePayer) {
+  if (cached && cached.feePayer && cached.source === "primary_supported") {
     return { ...cached, cached: true };
   }
 
@@ -629,7 +629,7 @@ export async function getFacilitatorSupport({
       const res = await fetchWithTimeout(
         fetchImpl,
         `${base}/supported`,
-        { headers: { Accept: "application/json" } },
+        { headers: { Accept: "application/json", "User-Agent": "Octopus-FormDIntel/2.1" } },
         timeoutMs
       );
       if (!res.ok) continue;
@@ -642,14 +642,17 @@ export async function getFacilitatorSupport({
         kinds.find((k) => k.scheme === "exact" && String(k.network || "").includes("solana"));
       const feePayer = exactV2?.extra?.feePayer;
       if (feePayer) {
+        const isPrimary = base === config.x402FacilitatorUrl;
         const result = {
           configured: true,
           facilitatorUrl: base,
           feePayer,
-          source: base === config.x402FacilitatorUrl ? "primary_supported" : "fallback_supported",
+          source: isPrimary ? "primary_supported" : "fallback_supported",
           fetchedAt: new Date(nowMs).toISOString(),
         };
-        await putCachedMeta(cacheKv, cacheKey, result, SUPPORTED_CACHE_TTL_SECONDS, nowMs);
+        if (isPrimary) {
+          await putCachedMeta(cacheKv, cacheKey, result, SUPPORTED_CACHE_TTL_SECONDS, nowMs);
+        }
         return { ...result, cached: false };
       }
     } catch {

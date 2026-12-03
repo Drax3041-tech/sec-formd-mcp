@@ -708,4 +708,50 @@ describe("Dual-Rail Payment Gate & Credit Packs (src/payments.js)", () => {
     assert.equal(price.source, "fallback_static");
     assert.equal(price.usd, 88);
   });
+
+  it("does not poison KV cache with fallback facilitator when primary /supported temporarily fails", async () => {
+    const kvStore = new Map();
+    const cacheKv = {
+      async get(k) {
+        return kvStore.has(k) ? kvStore.get(k) : null;
+      },
+      async put(k, v) {
+        kvStore.set(k, v);
+      },
+    };
+    const config = getPaymentConfig({
+      X402_FACILITATOR_URL: "https://mock-primary-recover.test",
+      X402_FALLBACK_FACILITATOR_URL: "https://mock-fallback-recover.test",
+    });
+
+    let primaryDown = true;
+    const fetchImpl = async (url) => {
+      if (url.startsWith("https://mock-primary-recover.test")) {
+        if (primaryDown) return new Response("err", { status: 503 });
+        return new Response(
+          JSON.stringify({
+            kinds: [{ x402Version: 2, scheme: "exact", network: config.x402Network, extra: { feePayer: DEFAULT_PAYAI_FEE_PAYER } }],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          kinds: [{ x402Version: 2, scheme: "exact", network: config.x402Network, extra: { feePayer: DEFAULT_DEXTER_FEE_PAYER } }],
+        }),
+        { status: 200 }
+      );
+    };
+
+    const first = await getFacilitatorSupport({ config, cacheKv, fetchImpl, nowMs: (NOW_SEC + 8000) * 1000 });
+    assert.equal(first.source, "fallback_supported");
+    assert.equal(first.feePayer, DEFAULT_DEXTER_FEE_PAYER);
+    assert.equal(kvStore.size, 0);
+
+    primaryDown = false;
+    const second = await getFacilitatorSupport({ config, cacheKv, fetchImpl, nowMs: (NOW_SEC + 8010) * 1000 });
+    assert.equal(second.source, "primary_supported");
+    assert.equal(second.feePayer, DEFAULT_PAYAI_FEE_PAYER);
+    assert.equal(kvStore.size, 1);
+  });
 });

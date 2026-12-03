@@ -304,9 +304,23 @@ describe("Worker HTTP & MCP v2 Integration (src/index.js + src/mcp.js)", () => {
     assert.equal(openApi.openapi, "3.1.0");
     assert.equal(openApi.servers[0].url, origin);
     assert.ok(openApi.paths["/llms.txt"]);
+    assert.ok(openApi.paths["/.well-known/x402"]);
     assert.ok(openApi.paths["/v1/filings"].get["x-payment-info"]);
+    assert.deepEqual(openApi.paths["/v1/filings"].get["x-payment-info"].protocols, ["x402"]);
+    assert.deepEqual(openApi.paths["/v1/filings"].get["x-payment-info"].price, {
+      amount: "0.05",
+      currency: "USDT",
+      chain: "solana",
+    });
     assert.ok(openApi.paths["/v1/crypto-etf"].get["x-payment-info"]);
     assert.ok(openApi.paths["/v1/keys/redeem"]);
+
+    const wellKnownX402Res = await worker.fetch(new Request(`${origin}/.well-known/x402`), env);
+    assert.equal(wellKnownX402Res.status, 200);
+    const wellKnownX402 = await wellKnownX402Res.json();
+    assert.equal(wellKnownX402.version, 1);
+    assert.ok(Array.isArray(wellKnownX402.resources) && wellKnownX402.resources.length >= 6);
+    assert.ok(wellKnownX402.resources.includes(`${origin}/v1/filings?limit=5`));
 
     const llmsRes = await worker.fetch(new Request(`${origin}/llms.txt`), env);
     assert.equal(llmsRes.status, 200);
