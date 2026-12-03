@@ -68,7 +68,7 @@ export function getMcpTools(env = {}) {
         properties: {
           startDate: { type: "string", description: "Start filing date (YYYY-MM-DD)." },
           endDate: { type: "string", description: "End filing date (YYYY-MM-DD)." },
-          state: { type: "string", description: "2-letter US state/country code." },
+          state: { type: "string", description: "2-letter US state/country code.", examples: ["CA"] },
           minAmountSold: { type: "number", description: "Minimum totalAmountSold in USD." },
           maxAmountSold: { type: "number", description: "Maximum totalAmountSold in USD." },
           industry: { type: "string", description: "Case-insensitive industryGroup filter." },
@@ -95,7 +95,11 @@ export function getMcpTools(env = {}) {
         additionalProperties: false,
         required: ["accession"],
         properties: {
-          accession: { type: "string", description: "SEC accession number (NNNNNNNNNN-NN-NNNNNN)." },
+          accession: {
+            type: "string",
+            description: "SEC accession number (NNNNNNNNNN-NN-NNNNNN).",
+            examples: ["0002169001-26-000001"],
+          },
           solanaTx: { type: "string", description: "Optional Solana Mainnet tx signature." },
           paymentMemo: { type: "string", description: "Optional memo to verify inside the Solana tx." },
         },
@@ -114,7 +118,11 @@ export function getMcpTools(env = {}) {
         additionalProperties: false,
         required: ["cik"],
         properties: {
-          cik: { type: "string", description: "SEC Central Index Key (1-10 digits)." },
+          cik: {
+            type: "string",
+            description: "SEC Central Index Key (1-10 digits).",
+            examples: ["0002163917"],
+          },
           limit: { type: "integer", minimum: 1, maximum: 30, default: 15 },
           solanaTx: { type: "string", description: "Optional Solana Mainnet tx signature." },
           paymentMemo: { type: "string", description: "Optional memo to verify inside the Solana tx." },
@@ -171,7 +179,11 @@ export function getMcpTools(env = {}) {
         type: "object",
         additionalProperties: false,
         properties: {
-          since: { type: "string", description: "Start filing date filter (strict YYYY-MM-DD)." },
+          since: {
+            type: "string",
+            description: "Start filing date filter (strict YYYY-MM-DD).",
+            examples: ["2026-11-15"],
+          },
           limit: { type: "integer", minimum: 1, maximum: 50, default: 20, description: "Max records per page (1-50)." },
           cik: { type: "string", description: "Filter by 1-10 digit SEC CIK (e.g. 0001050446 or 1050446)." },
           form: { type: "string", description: "Optional SEC form or comma-separated forms (e.g. 8-K,10-Q,S-3ASR)." },
@@ -471,12 +483,13 @@ export async function handleMcpRequest(ctx) {
     const x402MetaPayment = meta["x402/payment"] ?? args?._meta?.["x402/payment"] ?? legacyMetaPay?.paymentSignature ?? null;
     const solanaTxFallback = args.solanaTx || meta["x402/solana-tx"] || legacyMetaPay?.solanaTx || null;
     const apiKeyFallback = args.apiKey || meta["api-key"] || null;
+    const toolDef = getMcpTools(env).find((t) => t.name === toolName);
 
     const gate = await enforcePayment({
       request,
       env,
       priceTier: spec.priceTier,
-      resourceUrl: `${baseUrl}/mcp#${toolName}`,
+      resourceUrl: `${baseUrl}/mcp`,
       description: spec.description,
       endpoint: `mcp:${toolName}`,
       requiresFilingDeltaPack: Boolean(spec.requiresFilingDeltaPack),
@@ -490,13 +503,12 @@ export async function handleMcpRequest(ctx) {
       nowSeconds,
       extraCorsHeaders: corsHeaders,
       bazaarExtension: buildBazaarExtension({
-        method: "POST",
-        body: {
-          jsonrpc: "2.0",
-          id: 1,
-          method: "tools/call",
-          params: { name: toolName, arguments: args },
-        },
+        type: "mcp",
+        toolName,
+        description: toolDef?.description || spec.description,
+        transport: "streamable-http",
+        inputSchema: toolDef?.inputSchema || { type: "object", properties: {} },
+        example: args,
         exampleOutput: { content: [{ type: "text", text: "{...}" }], structuredContent: {} },
       }),
     });

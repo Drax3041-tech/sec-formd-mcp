@@ -627,6 +627,23 @@ export function createWorkerHandler(deps = {}) {
           fetchImpl: paymentFetch,
           nowSeconds: nowSec,
           extraCorsHeaders: CORS_HEADERS,
+          bazaarExtension: buildBazaarExtension({
+            type: "http",
+            method: "GET",
+            routeTemplate: "/v1/filings/:accession",
+            pathParams: { accession: rawAccession },
+            pathParamsSchema: {
+              properties: {
+                accession: {
+                  type: "string",
+                  description: "SEC EDGAR Form D / D/A accession number",
+                  examples: ["0002169001-26-000001"],
+                },
+              },
+              required: ["accession"],
+            },
+            exampleOutput: { filing: { accessionNumber: rawAccession, entityName: "Example Corp" } },
+          }),
         });
 
         if (!gate.ok) {
@@ -683,6 +700,23 @@ export function createWorkerHandler(deps = {}) {
           fetchImpl: paymentFetch,
           nowSeconds: nowSec,
           extraCorsHeaders: CORS_HEADERS,
+          bazaarExtension: buildBazaarExtension({
+            type: "http",
+            method: "GET",
+            routeTemplate: "/v1/company/:cik",
+            pathParams: { cik: normCik.padded },
+            pathParamsSchema: {
+              properties: {
+                cik: {
+                  type: "string",
+                  description: "SEC Central Index Key (1-10 digits)",
+                  examples: ["0002163917"],
+                },
+              },
+              required: ["cik"],
+            },
+            exampleOutput: { cik: normCik.padded, companyName: "Example Corp", filings: [] },
+          }),
         });
 
         if (!gate.ok) {
@@ -815,6 +849,7 @@ export function createWorkerHandler(deps = {}) {
         if (!format) {
           return jsonResponse({ error: "Invalid format. Expected json, jsonl, or csv." }, 400);
         }
+        const snapshotLimit = Math.max(1, Math.min(Number(url.searchParams.get("limit")) || 25, 25));
 
         const gate = await enforcePayment({
           request,
@@ -830,6 +865,18 @@ export function createWorkerHandler(deps = {}) {
           fetchImpl: paymentFetch,
           nowSeconds: nowSec,
           extraCorsHeaders: CORS_HEADERS,
+          bazaarExtension: buildBazaarExtension({
+            type: "http",
+            method: "GET",
+            queryParams: { format, limit: String(snapshotLimit) },
+            queryParamsSchema: {
+              properties: {
+                format: { type: "string", enum: ["json", "jsonl", "csv"], default: "json" },
+                limit: { type: "integer", minimum: 1, maximum: 25, default: 25 },
+              },
+            },
+            exampleOutput: { pack: "operating-startups-90d", filings: [] },
+          }),
         });
 
         if (!gate.ok) {

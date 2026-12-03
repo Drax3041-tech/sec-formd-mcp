@@ -390,6 +390,19 @@ describe("Worker HTTP & MCP v2 Integration (src/index.js + src/mcp.js)", () => {
     assert.equal(paymentReq.accepts[0].extra.feePayer, DEFAULT_PAYAI_FEE_PAYER);
     assert.ok(paymentReq.extensions?.bazaar?.info);
 
+    // Unpaid dynamic routes expose Bazaar routeTemplate & pathParams
+    const unpaidAcc = await worker.fetch(new Request(`${origin}/v1/filings/0002169001-26-000001`), env);
+    assert.equal(unpaidAcc.status, 402);
+    const accReq = JSON.parse(decodeBase64Utf8(unpaidAcc.headers.get("PAYMENT-REQUIRED")));
+    assert.equal(accReq.extensions.bazaar.routeTemplate, "/v1/filings/:accession");
+    assert.equal(accReq.extensions.bazaar.info.input.pathParams.accession, "0002169001-26-000001");
+
+    const unpaidCik = await worker.fetch(new Request(`${origin}/v1/company/0002163917`), env);
+    assert.equal(unpaidCik.status, 402);
+    const cikReq = JSON.parse(decodeBase64Utf8(unpaidCik.headers.get("PAYMENT-REQUIRED")));
+    assert.equal(cikReq.extensions.bazaar.routeTemplate, "/v1/company/:cik");
+    assert.equal(cikReq.extensions.bazaar.info.input.pathParams.cik, "0002163917");
+
     // Paid /v1/filings via X-Solana-Tx -> 200
     const paid = await worker.fetch(
       new Request(`${origin}/v1/filings`, { headers: { "X-Solana-Tx": SIG_A } }),
@@ -481,6 +494,10 @@ describe("Worker HTTP & MCP v2 Integration (src/index.js + src/mcp.js)", () => {
       "list_crypto_filing_deltas",
       "get_crypto_filing_delta_pack",
     ]);
+    const getFilingTool = listJson.result.tools.find((t) => t.name === "get_formd_filing");
+    const getCompanyTool = listJson.result.tools.find((t) => t.name === "get_company_formd_history");
+    assert.ok(Array.isArray(getFilingTool.inputSchema.properties.accession.examples));
+    assert.ok(Array.isArray(getCompanyTool.inputSchema.properties.cik.examples));
 
     // Free tool preview_operating_startups
     const prevRes = await mcpCall({
@@ -508,6 +525,9 @@ describe("Worker HTTP & MCP v2 Integration (src/index.js + src/mcp.js)", () => {
     assert.equal(unpaidJson.result.structuredContent.accepts.length, 1);
     assert.equal(unpaidJson.result.structuredContent.accepts[0].asset, DEFAULT_USDT_MINT);
     assert.deepEqual(JSON.parse(unpaidJson.result.content[0].text), unpaidJson.result.structuredContent);
+    assert.equal(unpaidJson.result.structuredContent.resource.url, `${origin}/mcp`);
+    assert.equal(unpaidJson.result.structuredContent.extensions.bazaar.info.input.type, "mcp");
+    assert.equal(unpaidJson.result.structuredContent.extensions.bazaar.info.input.toolName, "search_formd_filings");
 
     // Paid via _meta["x402/payment"] -> returns _meta["x402/payment-response"]
     const x402PaymentObj = {
