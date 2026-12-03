@@ -752,7 +752,7 @@ export function buildLlmsTxt(baseUrl, env = {}, dynamicState = {}) {
     `- Settlement Wallet: ${cfg.recipientWallet}`,
     `- Rail 1 (x402 v2): ${facNote}; active x402 assets: ${activeX402Assets}. Send PAYMENT-SIGNATURE header or MCP _meta["x402/payment"].`,
     `- Rail 2 (Direct Solana Tx Proof): Send SOL, USDT (${cfg.usdtMint}), or USDC (${cfg.usdcMint}) directly to ${cfg.recipientWallet} and pass X-Solana-Tx: <signature>.`,
-    `- USDC Note: ${USDC_ATA_RENT_DISCLOSURE}`,
+    `- USDC Status: ${usdcInit ? "Canonical USDC ATA initialized on-chain (zero extra recipient account-creation rent)." : USDC_ATA_RENT_DISCLOSURE}`,
     `- Rail 3 (Prepaid API Key Packs): Redeem any confirmed SOL, USDT, or USDC tx at POST ${baseUrl}/v1/keys/redeem and pass X-API-Key: <key>. Check balance at GET ${baseUrl}/v1/keys/status.`,
     ...packLines,
     "",

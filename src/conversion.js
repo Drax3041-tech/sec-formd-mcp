@@ -192,7 +192,14 @@ function bindConversion(config) {
   });
 }
 
-export function conversionPanel({ wallet, usdcMint, usdtMint, packs, mint = false, service, paid }) {
+export function conversionPanel({ wallet, usdcMint, usdtMint, packs, mint = false, service, paid, usdcAtaInitialized = false }) {
+  const usdcInit = Boolean(usdcAtaInitialized);
+  const assetOptions = usdcInit
+    ? '<option>USDC</option><option>USDT</option><option>SOL</option>'
+    : '<option>USDT</option><option>USDC</option><option>SOL</option>';
+  const ataNotice = usdcInit
+    ? '<p>Canonical USDC and USDT token accounts are initialized on-chain (zero recipient ATA creation rent). Both USDC and USDT are active on x402 v2 and direct Solana Pay; SOL amounts are estimates based on the quoted exchange rate.</p>'
+    : '<p>First USDC payment to this wallet may require ~0.00149 SOL refundable token-account rent funded by sender plus network fees; SOL and USDT require no new recipient account. This is separate from x402 USDC availability (x402 currently accepts USDT only while the recipient USDC ATA is uninitialized). SOL amounts are estimates based on the quoted exchange rate.</p>';
   let templates = "";
   const config = { wallet, mint, service, paid, packs: packs.map(({id, name, usd, calls, sol}) => {
     const quotes = {
@@ -214,8 +221,8 @@ export function conversionPanel({ wallet, usdcMint, usdtMint, packs, mint = fals
     '<button type="submit">Run live preview</button>',
     mint ? '' : '<button type="button" id="wave6-delta-sample-btn">Preview $5 Crypto-ETF Filing Delta Sample</button>',
     '<p id="wave6-preview-status" role="status"></p><ul id="wave6-preview-data"></ul></fieldset></form>',
-    '<fieldset><legend>1. Select a credit pack and pay on Solana mainnet</legend><label>Credit pack <select id="wave6-pack"></select></label><label>Asset <select id="wave6-asset"><option>USDT</option><option>USDC</option><option>SOL</option></select></label>',
-    '<p>First USDC payment to this wallet may require ~0.00149 SOL refundable token-account rent funded by sender plus network fees; SOL and USDT require no new recipient account. This is separate from x402 USDC availability (x402 currently accepts USDT only while the recipient USDC ATA is uninitialized). SOL amounts are estimates based on the quoted exchange rate.</p>',
+    '<fieldset><legend>1. Select a credit pack and pay on Solana mainnet</legend><label>Credit pack <select id="wave6-pack"></select></label><label>Asset <select id="wave6-asset">' + assetOptions + '</select></label>',
+    ataNotice,
     '<p>Wallet: <code id="wave6-wallet"></code> <button type="button" id="wave6-copy-wallet">Copy wallet address</button></p>',
     '<div id="wave6-qr"></div><p><code id="wave6-uri"></code> <button type="button" id="wave6-copy-uri">Copy Solana Pay URI</button></p><p id="wave6-copy-status" role="status"></p>',
     templates, '</fieldset>',

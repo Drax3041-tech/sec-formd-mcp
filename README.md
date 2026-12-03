@@ -10,7 +10,7 @@ Real-time **SEC EDGAR Form D / D/A operating-startup funding intelligence** and 
 - **Glama MCP Connector:** [io.github.Drax3041-tech/sec-formd-mcp](https://glama.ai/mcp/connectors/io.github.Drax3041-tech/sec-formd-mcp) ([Glama Server Listing](https://glama.ai/mcp/servers/@Drax3041-tech/sec-formd-mcp)) — browse tools, check the connector score, or test online with [MCP Inspector](https://glama.ai/mcp/inspector)
 - **OpenAPI 3.1 Spec:** [`/openapi.json`](https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/openapi.json)
 - **MCP Server Card:** [`/.well-known/mcp/server-card.json`](https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/.well-known/mcp/server-card.json)
-- **x402 Discovery Manifest:** [`/.well-known/x402.json`](https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/.well-known/x402.json)
+- **x402 Discovery Manifest:** [`/.well-known/x402.json`](https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/.well-known/x402.json) ([`/.well-known/x402`](https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/.well-known/x402))
 - **Agent Discovery Index (`llms.txt`):** [`/llms.txt`](https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/llms.txt)
 
 ## What It Does
@@ -127,7 +127,7 @@ No KYC, no subscription lock-in. Choose the settlement rail that fits your workf
 
 1. **Free Preview Tier:** 20 calls/day/IP on `/v1/preview`, `/v1/crypto-etf/preview`, and MCP `preview_operating_startups`.
 2. **Pay-Per-Call x402 v2 (`$0.05` / `$0.15`):**
-   - Paid endpoints return HTTP `402 Payment Required` with a base64 `PAYMENT-REQUIRED` header (Solana Mainnet via PayAI facilitator `https://facilitator.payai.network` with Dexter fallback).
+   - Paid endpoints return HTTP `402 Payment Required` with a base64 `PAYMENT-REQUIRED` header (accepting **USDC** and **USDT** on Solana Mainnet via PayAI facilitator `https://facilitator.payai.network` and Dexter `https://x402.dexter.cash` USDC routing).
    - Send payment via `PAYMENT-SIGNATURE` (v2), `X-PAYMENT` (v1), or MCP `_meta["x402/payment"]`.
    - Alternatively, pay directly on Solana Mainnet and pass `X-Solana-Tx: <tx_signature>`.
 3. **Instant Prepaid API Key Packs (Solana Pay / Direct Transfer):**
@@ -137,6 +137,8 @@ Send **SOL**, **USDC**, or **USDT** on **Solana Mainnet** to the public settleme
 ```text
 CU3jGXaBX3TLR24iY9SPcoFWbg5vKpyFKQMjuk9DFckt
 ```
+
+> **USDC & USDT Accounts Ready:** Both the canonical USDC (`B1vzGkmrQSQhEBb9HBsuC7DpcwdeXUZLVZZYZd8kBjQr`) and USDT (`B3wn5B19BwAyV2Zeimb5nQKNEHqyzeebJ5WbG12AanTo`) associated token accounts are initialized on-chain (zero extra recipient account-creation rent for buyers).
 
 | Tier ID | Pack | Price | Entitlements |
 |---|---|---|---|
@@ -169,17 +171,18 @@ Use the returned key via `X-API-Key: <key>` or `Authorization: Bearer <key>` on 
 
 - **OpenAPI 3.1 Specification:** `https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/openapi.json`
 - **MCP Server Card:** `https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/.well-known/mcp/server-card.json`
-- **x402 v2 Manifest:** `https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/.well-known/x402.json`
+- **x402 v2 Manifest:** `https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/.well-known/x402.json` & `https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/.well-known/x402`
 - **Service Health:** `https://sec-formd-intel.nguyenthanhnam-pye.workers.dev/health`
 
 ---
 
 ## Self-Hosting & Development
 
-Zero runtime npm dependencies (pure Cloudflare Workers + Web Standards + Node 20+ test runner).
+Pure Cloudflare Workers + Web Standards + Node 20+ test runner (`qrcode-generator` bundled for offline Solana Pay QR SVG rendering).
 
 ```bash
-# Run unit & integration test suite
+# Install dependencies and run unit & integration test suite
+npm ci
 npm test
 
 # Configure your own Cloudflare Worker + KV namespaces

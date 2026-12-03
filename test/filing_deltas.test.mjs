@@ -484,4 +484,75 @@ describe("SEC Crypto ETF/Treasury Filing Delta Pack v2.1.0", () => {
     assert.ok(llms.includes("/v1/crypto-filing-deltas/packs/latest"));
     assert.ok(llms.includes("0.00149 SOL"));
   });
+
+  it("puts USDC first and omits uninitialized ~0.00149 SOL rent disclosure when USDC ATA is initialized", async () => {
+    const replayKv = makeMemoryKv();
+    const apiKeysKv = makeMemoryKv();
+    const secCacheKv = makeMemoryKv();
+    const mockFetchInit = async (url, init) => {
+      if (url.includes("coingecko.com")) {
+        return new Response(JSON.stringify({ solana: { usd: 80 } }), { status: 200 });
+      }
+      if (url.endsWith("/supported")) {
+        return new Response(
+          JSON.stringify({
+            kinds: [
+              {
+                x402Version: 2,
+                scheme: "exact",
+                network: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+                extra: { feePayer: DEFAULT_PAYAI_FEE_PAYER },
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      if (init?.body) {
+        const rpcReq = JSON.parse(init.body);
+        if (rpcReq.method === "getAccountInfo") {
+          return new Response(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: 1,
+              result: {
+                context: { slot: 476580000 },
+                value: { owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", data: { parsed: { type: "account" } } },
+              },
+            }),
+            { status: 200 }
+          );
+        }
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+    const env = {
+      SERVICE_VERSION: "2.1.0",
+      FORMD_PAYMENT_REPLAY_KV: replayKv,
+      FORMD_API_KEYS_KV: apiKeysKv,
+      FORMD_SEC_CACHE_KV: secCacheKv,
+      X402_FACILITATOR_URL: "https://facilitator.payai.network",
+      SOLANA_USDC_ATA_INITIALIZED: "auto",
+    };
+    const worker = createWorkerHandler({
+      secClient: new SecClient({ fetchImpl: async () => new Response("unused", { status: 500 }), minIntervalMs: 0 }),
+      replayStore: new ReplayStore({ kv: replayKv }),
+      apiKeyStore: new ApiKeyStore({ kv: apiKeysKv }),
+      paymentFetch: mockFetchInit,
+      previewLimiter: new PreviewRateLimiter(20, secCacheKv),
+      nowSeconds: () => NOW_SEC + 1000,
+    });
+    const origin = "https://sec-formd-intel.test-sub.workers.dev";
+
+    const html = await (await worker.fetch(new Request(`${origin}/`), env)).text();
+    assert.ok(html.includes('<select id="wave6-asset"><option>USDC</option><option>USDT</option><option>SOL</option></select>'));
+    assert.ok(html.includes("Canonical USDC ATA initialized on-chain (zero extra recipient account-creation rent)."));
+    assert.ok(!html.includes("0.00149 SOL"));
+    assert.ok(!html.includes("USDT only"));
+
+    const llms = await (await worker.fetch(new Request(`${origin}/llms.txt`), env)).text();
+    assert.ok(llms.includes("active x402 assets: USDC, USDT"));
+    assert.ok(llms.includes("Canonical USDC ATA initialized on-chain"));
+    assert.ok(!llms.includes("0.00149 SOL"));
+  });
 });

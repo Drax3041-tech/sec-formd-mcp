@@ -37,6 +37,9 @@ export function renderLandingPage(baseUrl, env = {}, dynamicState = {}) {
   const serviceName = env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence";
   const version = env.SERVICE_VERSION || "2.1.0";
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
+  const usdcStatusText = usdcInit
+    ? "Canonical USDC ATA initialized on-chain (zero extra recipient account-creation rent)."
+    : USDC_ATA_RENT_DISCLOSURE;
   const solUsd = dynamicState?.solUsdPrice || DEFAULT_FALLBACK_SOL_USD_PRICE;
   const feePayer = dynamicState?.feePayer || "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww";
 
@@ -303,7 +306,7 @@ export function renderLandingPage(baseUrl, env = {}, dynamicState = {}) {
   <h2>Instant Credit Packs via Solana Pay (No KYC)</h2>
   <div class="card">
     <p>Send SOL, USDT, or USDC to the settlement wallet below, then redeem the confirmed tx signature at <code>POST ${escapeHtml(baseUrl)}/v1/keys/redeem</code> to receive your API key immediately. Includes the <strong>$5 Crypto-ETF Filing Delta Pack</strong> (<code>delta_pack_5</code>: full 20-business-day JSONL pack + 100 API/MCP calls).</p>
-    <p><strong>USDC notice:</strong> ${escapeHtml(USDC_ATA_RENT_DISCLOSURE)}</p>
+    <p><strong>USDC status:</strong> ${escapeHtml(usdcStatusText)}</p>
     <table>
       <thead>
         <tr><th>Tier</th><th>Price</th><th>Entitlements</th><th>Solana Pay Links (SOL spot ~$${escapeHtml(solUsd.toFixed(2))})</th></tr>
@@ -348,7 +351,7 @@ curl -s -H "X-API-Key: fdi_live_..." "${escapeHtml(baseUrl)}/v1/crypto-filing-de
     <pre>${escapeHtml(mcpSnippet)}</pre>
   </div>
 
-  ${conversionPanel({wallet:cfg.recipientWallet,usdcMint:cfg.usdcMint,usdtMint:cfg.usdtMint,service:"sec-formd-intel",paid:"/v1/crypto-filing-deltas/packs/latest",packs:Object.values(CREDIT_PACK_TIERS).map(t=>({id:t.id,name:t.name||t.id,usd:t.usdStr,calls:t.calls,sol:(Math.ceil(t.usd / solUsd * 1e9)/1e9).toFixed(9)}))})}
+  ${conversionPanel({wallet:cfg.recipientWallet,usdcMint:cfg.usdcMint,usdtMint:cfg.usdtMint,service:"sec-formd-intel",paid:"/v1/crypto-filing-deltas/packs/latest",usdcAtaInitialized:usdcInit,packs:Object.values(CREDIT_PACK_TIERS).map(t=>({id:t.id,name:t.name||t.id,usd:t.usdStr,calls:t.calls,sol:(Math.ceil(t.usd / solUsd * 1e9)/1e9).toFixed(9)}))})}
   <h2>Live Schema Examples</h2>
   <div class="grid">
     <div class="card">
