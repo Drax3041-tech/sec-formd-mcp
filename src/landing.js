@@ -35,7 +35,7 @@ function buildSolanaPayUri({ recipient, amount, splToken = null, label, message 
 export function renderLandingPage(baseUrl, env = {}, dynamicState = {}) {
   const cfg = getPaymentConfig(env);
   const serviceName = env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence";
-  const version = env.SERVICE_VERSION || "2.1.0";
+  const version = env.SERVICE_VERSION || "2.1.1";
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
   const usdcStatusText = usdcInit
     ? "Canonical USDC ATA initialized on-chain (zero extra recipient account-creation rent)."
@@ -296,7 +296,7 @@ export function renderLandingPage(baseUrl, env = {}, dynamicState = {}) {
         <tr>
           <td><code>/mcp</code></td>
           <td>POST</td>
-          <td>Free / $0.05 – $5.00</td>
+          <td>Free / $0.01 – $5.00</td>
           <td>Remote MCP Streamable HTTP (x402 v2 <code>_meta["x402/payment"]</code>, <code>X-Solana-Tx</code>, <code>X-API-Key</code>).</td>
         </tr>
       </tbody>

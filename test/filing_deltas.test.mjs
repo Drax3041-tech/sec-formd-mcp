@@ -117,7 +117,7 @@ function createDeltaTestWorker() {
       if (rpcReq.method === "getTransaction") {
         const sig = rpcReq.params?.[0];
         if (sig === SIG_DELTA_05) {
-          return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: makeUsdtTx("50000") }), { status: 200 });
+          return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: makeUsdtTx("10000") }), { status: 200 });
         }
         if (sig === SIG_PACK_5) {
           return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: makeUsdtTx("5000000") }), { status: 200 });
@@ -132,7 +132,7 @@ function createDeltaTestWorker() {
   };
 
   const env = {
-    SERVICE_VERSION: "2.1.0",
+    SERVICE_VERSION: "2.1.1",
     FORMD_PAYMENT_REPLAY_KV: replayKv,
     FORMD_API_KEYS_KV: apiKeysKv,
     FORMD_SEC_CACHE_KV: secCacheKv,
@@ -226,17 +226,17 @@ describe("SEC Crypto ETF/Treasury Filing Delta Pack v2.1.0", () => {
     const badJson = await badDate.json();
     assert.equal(badJson.code, "INVALID_SINCE_DATE");
 
-    // Unpaid -> 402 with USDT-only accepts[] ($0.05 = 50000 atomic)
+    // Unpaid -> 402 with USDT-only accepts[] ($0.01 = 10000 atomic)
     const unpaid = await worker.fetch(new Request(`${origin}/v1/crypto-filing-deltas?since=2026-11-15&limit=5`), env);
     assert.equal(unpaid.status, 402);
     const payReq = JSON.parse(decodeBase64Utf8(unpaid.headers.get("PAYMENT-REQUIRED")));
     assert.equal(payReq.x402Version, 2);
     assert.equal(payReq.accepts.length, 1);
     assert.equal(payReq.accepts[0].asset, DEFAULT_USDT_MINT);
-    assert.equal(payReq.accepts[0].amount, "50000");
+    assert.equal(payReq.accepts[0].amount, "10000");
     assert.ok(payReq.extensions?.bazaar?.info);
 
-    // Paid via X-Solana-Tx ($0.05 USDT) with cik & form filters
+    // Paid via X-Solana-Tx ($0.01 USDT) with cik & form filters
     const paid = await worker.fetch(
       new Request(`${origin}/v1/crypto-filing-deltas?since=2026-11-03&cik=1050446&form=8-K&limit=5`, {
         headers: { "X-Solana-Tx": SIG_DELTA_05 },
@@ -454,33 +454,33 @@ describe("SEC Crypto ETF/Treasury Filing Delta Pack v2.1.0", () => {
     assert.ok(typeof paidPackJson.result.structuredContent.jsonl === "string");
   });
 
-  it("publishes version 2.1.0 across /health, /openapi.json, /.well-known/x402.json, server-card.json, and /llms.txt", async () => {
+  it("publishes version 2.1.1 across /health, /openapi.json, /.well-known/x402.json, server-card.json, and /llms.txt", async () => {
     const { worker, env } = createDeltaTestWorker();
     const origin = "https://sec-formd-intel.test-sub.workers.dev";
 
     const health = await (await worker.fetch(new Request(`${origin}/health`), env)).json();
-    assert.equal(health.version, "2.1.0");
+    assert.equal(health.version, "2.1.1");
     assert.equal(health.payments.pricing.cryptoFilingDeltaPackUsd, "5.00");
 
     const openApi = await (await worker.fetch(new Request(`${origin}/openapi.json`), env)).json();
-    assert.equal(openApi.info.version, "2.1.0");
+    assert.equal(openApi.info.version, "2.1.1");
     assert.ok(typeof openApi.info["x-guidance"] === "string" && openApi.info["x-guidance"].includes("PayAI or Dexter"));
     assert.ok(openApi.paths["/v1/crypto-filing-deltas/sample"]);
     assert.ok(openApi.paths["/v1/crypto-filing-deltas"].get["x-payment-info"]);
     assert.ok(openApi.paths["/v1/crypto-filing-deltas/packs/latest"].get["x-payment-info"]);
 
     const x402 = await (await worker.fetch(new Request(`${origin}/.well-known/x402.json`), env)).json();
-    assert.equal(x402.service.version, "2.1.0");
+    assert.equal(x402.service.version, "2.1.1");
     assert.ok(x402.extensions?.bazaar?.info);
     assert.deepEqual(x402.payment.activeX402Assets, [DEFAULT_USDT_MINT]);
 
     const card = await (await worker.fetch(new Request(`${origin}/.well-known/mcp/server-card.json`), env)).json();
-    assert.equal(card.serverInfo.version, "2.1.0");
+    assert.equal(card.serverInfo.version, "2.1.1");
     assert.ok(card.authentication.freeTools.includes("crypto_filing_delta_sample"));
     assert.ok(card.tools.some((t) => t.name === "get_crypto_filing_delta_pack"));
 
     const llms = await (await worker.fetch(new Request(`${origin}/llms.txt`), env)).text();
-    assert.ok(llms.includes("v2.1.0"));
+    assert.ok(llms.includes("v2.1.1"));
     assert.ok(llms.includes("/v1/crypto-filing-deltas/packs/latest"));
     assert.ok(llms.includes("0.00149 SOL"));
   });
@@ -527,7 +527,7 @@ describe("SEC Crypto ETF/Treasury Filing Delta Pack v2.1.0", () => {
       return new Response("Not Found", { status: 404 });
     };
     const env = {
-      SERVICE_VERSION: "2.1.0",
+      SERVICE_VERSION: "2.1.1",
       FORMD_PAYMENT_REPLAY_KV: replayKv,
       FORMD_API_KEYS_KV: apiKeysKv,
       FORMD_SEC_CACHE_KV: secCacheKv,

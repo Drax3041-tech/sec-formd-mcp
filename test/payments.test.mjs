@@ -335,7 +335,7 @@ describe("Dual-Rail Payment Gate & Credit Packs (src/payments.js)", () => {
             preBalances: [100, 100],
             postBalances: [95, 100],
             preTokenBalances: [{ accountIndex: 1, mint: DEFAULT_USDT_MINT, owner: DEFAULT_RECIPIENT_WALLET, uiTokenAmount: { amount: "1000" } }],
-            postTokenBalances: [{ accountIndex: 1, mint: DEFAULT_USDT_MINT, owner: DEFAULT_RECIPIENT_WALLET, uiTokenAmount: { amount: "50999" } }],
+            postTokenBalances: [{ accountIndex: 1, mint: DEFAULT_USDT_MINT, owner: DEFAULT_RECIPIENT_WALLET, uiTokenAmount: { amount: "10999" } }],
           },
           transaction: { message: { accountKeys: [PAYER_WALLET, DEFAULT_USDT_ATA], instructions: [] } },
         },

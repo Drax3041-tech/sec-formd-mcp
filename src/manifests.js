@@ -20,7 +20,7 @@ function buildXPaymentInfo({ cfg, priceUsd, atomic6, dynamicState }) {
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
   const feePayer = dynamicState?.feePayer || DEFAULT_PAYAI_FEE_PAYER;
   const secondaryFeePayer = dynamicState?.secondaryFeePayer || null;
-  const normalizedAmount = Number(priceUsd).toFixed(2);
+  const normalizedAmount = Number(priceUsd).toFixed(6);
   const activeAssets = usdcInit
     ? [
         { symbol: "USDC", mint: cfg.usdcMint, ata: cfg.usdcAta, amountAtomic: atomic6.toString(), decimals: 6 },
@@ -31,15 +31,15 @@ function buildXPaymentInfo({ cfg, priceUsd, atomic6, dynamicState }) {
       ];
 
   return {
-    protocols: ["x402"],
+    protocols: [{ x402: {} }],
     x402Version: 2,
-    pricingMode: "fixed",
     price: {
       amount: normalizedAmount,
-      currency: usdcInit ? "USDC" : "USDT",
-      chain: "solana",
+      mode: "fixed",
+      currency: "USD",
     },
     priceUsd: Number(priceUsd),
+    amountAtomic: atomic6.toString(),
     network: cfg.x402Network,
     networks: ["solana"],
     payTo: cfg.x402PayTo,
@@ -52,7 +52,7 @@ function buildXPaymentInfo({ cfg, priceUsd, atomic6, dynamicState }) {
         : []),
     ].filter(Boolean),
     feePayer,
-    ...(secondaryFeePayer && secondaryFeePayer !== feePayer ? { feePayers: [feePayer, secondaryFeePayer] } : {}),
+    feePayers: [...new Set([feePayer, secondaryFeePayer].filter(Boolean))],
     assets: activeAssets,
     directSolanaAssets: ["USDT", "USDC", "SOL"],
     alternativeAuth: ["solana-tx-proof", "api-key"],
@@ -65,7 +65,7 @@ function buildXPaymentInfo({ cfg, priceUsd, atomic6, dynamicState }) {
 export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
   const cfg = getPaymentConfig(env);
   const serviceName = env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence";
-  const version = env.SERVICE_VERSION || "2.1.0";
+  const version = env.SERVICE_VERSION || "2.1.1";
 
   const authParams = [
     { name: "PAYMENT-SIGNATURE", in: "header", schema: { type: "string" }, description: "x402 v2 payment signature payload (base64 JSON)" },
@@ -82,42 +82,48 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
       description:
         "Real-time SEC EDGAR Form D & D/A operating-startup intelligence and Crypto-ETF / Digital-Asset Treasury filings API + Remote MCP server. Automatically strips Pooled Investment Funds & SPVs. Permissionless payment via PayAI x402 v2, direct Solana Mainnet tx-proof (SOL/USDT/USDC), or prepaid credit-pack API keys.",
       "x-guidance":
-        "Free unauthenticated previews: GET /v1/preview (operating-startup Form D raises, 20/day/IP), GET /v1/crypto-etf/preview (Crypto-ETF & DAT filings, 20/day/IP), and GET /v1/crypto-filing-deltas/sample (3 verified watchlist filings + JSONL loader). Paid endpoints use x402 v2 PAYMENT-SIGNATURE (Solana Mainnet USDC or USDT via PayAI or Dexter), X-Solana-Tx (SOL/USDT/USDC), or X-API-Key (redeemed via POST /v1/keys/redeem). Paid Form D queries: GET /v1/filings ($0.05), GET /v1/startups ($0.05), GET /v1/filings/{accession} ($0.05), GET /v1/company/{cik} ($0.05). Paid Crypto-ETF queries: GET /v1/crypto-etf ($0.15), GET /v1/crypto-filing-deltas ($0.05), GET /v1/crypto-filing-deltas/packs/latest ($5.00 20-day JSONL + SHA-256 manifest).",
+        "Free unauthenticated previews: GET /v1/preview (operating-startup Form D raises, 20/day/IP), GET /v1/crypto-etf/preview (Crypto-ETF & DAT filings, 20/day/IP), and GET /v1/crypto-filing-deltas/sample (3 verified watchlist filings + JSONL loader). Paid endpoints use x402 v2 PAYMENT-SIGNATURE (Solana Mainnet USDC or USDT via PayAI or Dexter), X-Solana-Tx (SOL/USDT/USDC), or X-API-Key (redeemed via POST /v1/keys/redeem). Paid Form D queries: GET /v1/filings ($0.01), GET /v1/startups ($0.01), GET /v1/filings/{accession} ($0.01), GET /v1/company/{cik} ($0.01). Paid Crypto-ETF queries: GET /v1/crypto-etf ($0.02), GET /v1/crypto-filing-deltas ($0.01), GET /v1/crypto-filing-deltas/packs/latest ($5.00 20-day JSONL + SHA-256 manifest).",
     },
     servers: [{ url: baseUrl }],
     paths: {
       "/health": {
         get: {
+          security: [],
           summary: "Health, KV bindings, and live Solana/x402 rail readiness",
           responses: { "200": { description: "Service health and active payment rail configuration" } },
         },
       },
       "/llms.txt": {
         get: {
+          security: [],
           summary: "Agent-readable service index, endpoints, MCP tools, and Solana/x402 payment rails",
           responses: { "200": { description: "Plain-text Markdown llms.txt index" } },
         },
       },
       "/.well-known/x402.json": {
         get: {
+          security: [],
           summary: "Machine-readable x402 v2 and Solana payment discovery manifest",
           responses: { "200": { description: "x402 discovery manifest" } },
         },
       },
       "/.well-known/x402": {
         get: {
+          security: [],
           summary: "Standard x402 well-known discovery document (version 1 resources list)",
           responses: { "200": { description: "x402 v1 resource URL list" } },
         },
       },
       "/.well-known/mcp/server-card.json": {
         get: {
+          security: [],
           summary: "Remote MCP Streamable HTTP server card with tool schemas and pricing",
           responses: { "200": { description: "MCP server card" } },
         },
       },
       "/v1/preview": {
         get: {
+          security: [],
           summary: "Free rate-limited preview (20/day/IP) returning up to 5 cleaned operating-company Form D filings",
           parameters: [
             { name: "state", in: "query", schema: { type: "string" }, description: "Optional 2-letter US state code" },
@@ -131,6 +137,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
       },
       "/v1/crypto-etf/preview": {
         get: {
+          security: [],
           summary: "Free rate-limited preview (20/day/IP) of up to 5 recent SEC Crypto-ETF & Digital-Asset Treasury filings",
           parameters: [
             { name: "asset", in: "query", schema: { type: "string" }, description: "Optional asset filter (BTC, ETH, SOL, XRP, MULTI_CRYPTO)" },
@@ -163,7 +170,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
             ...authParams,
           ],
           responses: {
-            "200": { description: "Normalized Form D filings" },
+            "200": { description: "Normalized Form D filings", content: { "application/json": { schema: { type: "object", properties: { filings: { type: "array", items: { type: "object" } }, count: { type: "integer" } } } } } },
             "402": { description: "Payment Required — x402 v2 PAYMENT-REQUIRED header + Solana tx-proof instructions" },
           },
         },
@@ -177,7 +184,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
             ...authParams,
           ],
           responses: {
-            "200": { description: "Parsed Form D record" },
+            "200": { description: "Parsed Form D record", content: { "application/json": { schema: { type: "object", properties: { filing: { type: "object" } } } } } },
             "402": { description: "Payment Required" },
           },
         },
@@ -198,7 +205,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
             ...authParams,
           ],
           responses: {
-            "200": { description: "Operating-startup Form D filings" },
+            "200": { description: "Operating-startup Form D filings", content: { "application/json": { schema: { type: "object", properties: { filings: { type: "array", items: { type: "object" } }, count: { type: "integer" } } } } } },
             "402": { description: "Payment Required" },
           },
         },
@@ -213,7 +220,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
             ...authParams,
           ],
           responses: {
-            "200": { description: "Normalized company Form D history with raise deltas" },
+            "200": { description: "Normalized company Form D history with raise deltas", content: { "application/json": { schema: { type: "object", properties: { filings: { type: "array", items: { type: "object" } }, cik: { type: "string" } } } } } },
             "402": { description: "Payment Required" },
           },
         },
@@ -233,7 +240,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
             ...authParams,
           ],
           responses: {
-            "200": { description: "Structured crypto ETF and digital-asset treasury SEC filings" },
+            "200": { description: "Structured crypto ETF and digital-asset treasury SEC filings", content: { "application/json": { schema: { type: "object", properties: { filings: { type: "array", items: { type: "object" } }, count: { type: "integer" } } } } } },
             "402": { description: "Payment Required" },
           },
         },
@@ -248,13 +255,14 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
             ...authParams,
           ],
           responses: {
-            "200": { description: "90-day cleaned operating-startup Form D snapshot pack" },
+            "200": { description: "90-day cleaned operating-startup Form D snapshot pack", content: { "application/json": { schema: { type: "object", properties: { filings: { type: "array", items: { type: "object" } }, count: { type: "integer" } } } } } },
             "402": { description: "Payment Required" },
           },
         },
       },
       "/v1/crypto-filing-deltas/sample": {
         get: {
+          security: [],
           summary: "Free dated sample (up to 3 verified SEC EDGAR filings) + schema + Python/Node.js loader for the $5 Crypto-ETF Filing Delta Pack",
           responses: {
             "200": {
@@ -265,7 +273,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
       },
       "/v1/crypto-filing-deltas": {
         get: {
-          summary: "Paid filterable SEC Crypto-ETF & Digital-Asset Treasury watchlist filing deltas ($0.05)",
+          summary: "Paid filterable SEC Crypto-ETF & Digital-Asset Treasury watchlist filing deltas ($0.01)",
           description: `Requires $${cfg.pricing.crypto_filing_deltas.usd} USD via x402 PAYMENT-SIGNATURE (${dynamicState?.usdcAtaInitialized ? "USDC or USDT" : "USDT while USDC ATA is uninitialized"}), X-Solana-Tx, or X-API-Key. Public SEC EDGAR filing metadata only; publication is not SEC approval.`,
           "x-payment-info": buildXPaymentInfo({
             cfg,
@@ -315,7 +323,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
             ...authParams,
           ],
           responses: {
-            "200": { description: "Filtered, deduplicated filing deltas with coverage_gaps and pagination cursor" },
+            "200": { description: "Filtered, deduplicated filing deltas with coverage_gaps and pagination cursor", content: { "application/json": { schema: { type: "object", properties: { records: { type: "array", items: { type: "object" } }, coverage_gaps: { type: "array" }, count: { type: "integer" } } } } } },
             "400": { description: "Invalid query parameter (e.g. malformed since date)" },
             "402": { description: "Payment Required — x402 v2 PAYMENT-REQUIRED header + Solana tx-proof instructions" },
           },
@@ -333,13 +341,14 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
           }),
           parameters: [...authParams],
           responses: {
-            "200": { description: "Full 20-business-day typed JSONL filing delta pack with SHA-256 manifest" },
+            "200": { description: "Full 20-business-day typed JSONL filing delta pack with SHA-256 manifest", content: { "application/json": { schema: { type: "object", properties: { manifest: { type: "object" }, jsonl: { type: "string" }, pack_id: { type: "string" } } } } } },
             "402": { description: "Payment Required — zero paid JSONL leaked on unpaid calls" },
           },
         },
       },
       "/v1/keys/redeem": {
         post: {
+          security: [],
           summary: "Redeem a confirmed Solana Mainnet tx (SOL, USDT, or USDC) for a KV-backed API key pack",
           requestBody: {
             required: true,
@@ -366,6 +375,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
       },
       "/v1/keys/status": {
         get: {
+          security: [],
           summary: "Check remaining calls and tier status for an API key without consuming quota",
           parameters: [
             { name: "X-API-Key", in: "header", schema: { type: "string" } },
@@ -378,6 +388,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
       },
       "/mcp": {
         post: {
+          security: [],
           summary: "Streamable HTTP JSON-RPC 2.0 Remote MCP Server (x402 v2 MCP Transport compliant)",
           responses: {
             "200": { description: "JSON-RPC 2.0 response (paid tool challenges return isError: true + structuredContent PaymentRequired)" },
@@ -394,7 +405,7 @@ export function buildOpenApiSpec(baseUrl, env = {}, dynamicState = {}) {
 export function buildMcpServerCard(baseUrl, env = {}, dynamicState = {}) {
   const cfg = getPaymentConfig(env);
   const serviceName = env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence";
-  const version = env.SERVICE_VERSION || "2.1.0";
+  const version = env.SERVICE_VERSION || "2.1.1";
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
   const feePayer = dynamicState?.feePayer || DEFAULT_PAYAI_FEE_PAYER;
   const secondaryFeePayer = dynamicState?.secondaryFeePayer || null;
@@ -462,7 +473,7 @@ export function buildWellKnownX402(baseUrl) {
 export function buildX402Manifest(baseUrl, env = {}, dynamicState = {}) {
   const cfg = getPaymentConfig(env);
   const serviceName = env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence";
-  const version = env.SERVICE_VERSION || "2.1.0";
+  const version = env.SERVICE_VERSION || "2.1.1";
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
   const feePayer = dynamicState?.feePayer || DEFAULT_PAYAI_FEE_PAYER;
   const secondaryFeePayer = dynamicState?.secondaryFeePayer || null;
@@ -694,7 +705,7 @@ export function buildX402Manifest(baseUrl, env = {}, dynamicState = {}) {
 export function buildLlmsTxt(baseUrl, env = {}, dynamicState = {}) {
   const cfg = getPaymentConfig(env);
   const serviceName = env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence";
-  const version = env.SERVICE_VERSION || "2.1.0";
+  const version = env.SERVICE_VERSION || "2.1.1";
   const usdcInit = Boolean(dynamicState?.usdcAtaInitialized);
   const activeX402Assets = usdcInit ? "USDC, USDT" : "USDT only (USDC ATA currently uninitialized)";
   const feePayer = dynamicState?.feePayer || DEFAULT_PAYAI_FEE_PAYER;

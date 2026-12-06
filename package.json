@@ -1,6 +1,6 @@
 {
   "name": "formd-intel-worker",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "SEC EDGAR Form D Operating-Startup Intelligence API & MCP Server with Dual-Rail Solana & x402 Payment Gate",
   "type": "module",
   "private": true,

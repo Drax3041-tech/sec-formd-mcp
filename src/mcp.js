@@ -320,7 +320,7 @@ export async function handleMcpRequest(ctx) {
         },
         serverInfo: {
           name: "sec-formd-intel",
-          version: env.SERVICE_VERSION || "2.1.0",
+          version: env.SERVICE_VERSION || "2.1.1",
         },
       },
       corsHeaders

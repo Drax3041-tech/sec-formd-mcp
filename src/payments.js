@@ -166,11 +166,11 @@ export function getApiKeysKv(env = {}) {
 }
 
 export function getPaymentConfig(env = {}) {
-  const priceFilingsUsd = String(env.PRICE_FILINGS_USD || "0.05");
-  const priceCompanyUsd = String(env.PRICE_COMPANY_USD || "0.05");
-  const priceCryptoEtfUsd = String(env.PRICE_CRYPTO_ETF_USD || "0.15");
-  const priceSnapshotPackUsd = String(env.PRICE_SNAPSHOT_PACK_USD || "0.15");
-  const priceCryptoFilingDeltasUsd = String(env.PRICE_CRYPTO_FILING_DELTAS_USD || "0.05");
+  const priceFilingsUsd = String(env.PRICE_FILINGS_USD || "0.01");
+  const priceCompanyUsd = String(env.PRICE_COMPANY_USD || "0.01");
+  const priceCryptoEtfUsd = String(env.PRICE_CRYPTO_ETF_USD || "0.02");
+  const priceSnapshotPackUsd = String(env.PRICE_SNAPSHOT_PACK_USD || "0.02");
+  const priceCryptoFilingDeltasUsd = String(env.PRICE_CRYPTO_FILING_DELTAS_USD || "0.01");
   const priceCryptoFilingDeltaPackUsd = String(env.PRICE_CRYPTO_FILING_DELTA_PACK_USD || "5.00");
 
   const maxTxAgeSeconds = Number.isFinite(Number(env.MAX_TX_AGE_SECONDS))

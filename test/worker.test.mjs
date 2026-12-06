@@ -306,14 +306,37 @@ describe("Worker HTTP & MCP v2 Integration (src/index.js + src/mcp.js)", () => {
     assert.ok(openApi.paths["/llms.txt"]);
     assert.ok(openApi.paths["/.well-known/x402"]);
     assert.ok(openApi.paths["/v1/filings"].get["x-payment-info"]);
-    assert.deepEqual(openApi.paths["/v1/filings"].get["x-payment-info"].protocols, ["x402"]);
+    assert.deepEqual(openApi.paths["/v1/filings"].get["x-payment-info"].protocols, [{ x402: {} }]);
     assert.deepEqual(openApi.paths["/v1/filings"].get["x-payment-info"].price, {
-      amount: "0.05",
-      currency: "USDT",
-      chain: "solana",
+      mode: "fixed",
+      amount: "0.010000",
+      currency: "USD",
     });
     assert.ok(openApi.paths["/v1/crypto-etf"].get["x-payment-info"]);
     assert.ok(openApi.paths["/v1/keys/redeem"]);
+    const expectedPrices = {
+      "/v1/filings": "10000",
+      "/v1/filings/{accession}": "10000",
+      "/v1/startups": "10000",
+      "/v1/company/{cik}": "10000",
+      "/v1/crypto-etf": "20000",
+      "/v1/packs/operating-startups-90d": "20000",
+      "/v1/crypto-filing-deltas": "10000",
+      "/v1/crypto-filing-deltas/packs/latest": "5000000",
+    };
+    for (const [path, methods] of Object.entries(openApi.paths)) {
+      for (const op of Object.values(methods)) {
+        if (!Object.hasOwn(expectedPrices, path)) {
+          assert.deepEqual(op.security, [], path);
+          continue;
+        }
+        const info = op["x-payment-info"];
+        assert.deepEqual(info.protocols, [{ x402: {} }], path);
+        assert.equal(info.amountAtomic, expectedPrices[path], path);
+        assert.deepEqual(info.price, { mode: "fixed", currency: "USD", amount: (Number(expectedPrices[path]) / 1e6).toFixed(6) });
+        assert.equal(op.responses["200"].content["application/json"].schema.type, "object");
+      }
+    }
 
     const wellKnownX402Res = await worker.fetch(new Request(`${origin}/.well-known/x402`), env);
     assert.equal(wellKnownX402Res.status, 200);

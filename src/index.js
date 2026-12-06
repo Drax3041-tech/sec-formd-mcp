@@ -236,7 +236,7 @@ export function createWorkerHandler(deps = {}) {
         return jsonResponse({
           status: "ok",
           service: env.SERVICE_NAME || "Octopus SEC Form D & Crypto-ETF Intelligence",
-          version: env.SERVICE_VERSION || "2.1.0",
+          version: env.SERVICE_VERSION || "2.1.1",
           origin: cleanBaseUrl,
           timestamp: new Date(nowSec * 1000).toISOString(),
           usdc_ata_initialized: dynamicState.usdcAtaInitialized,
