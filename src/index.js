@@ -335,6 +335,23 @@ export function createWorkerHandler(deps = {}) {
         });
       }
 
+      // 5a2. GET /.well-known/paycheck.json (Lumiere PayCheck seller declaration)
+      if (pathname === "/.well-known/paycheck.json" && request.method === "GET") {
+        const payTo = env.SOLANA_PAY_TO || "CU3jGXaBX3TLR24iY9SPcoFWbg5vKpyFKQMjuk9DFckt";
+        return jsonResponse(
+          {
+            payTo: [payTo],
+            requests: {
+              "/v1/startups": { method: "GET", query: { limit: "5" } },
+              "/v1/filings": { method: "GET", query: { limit: "5" } },
+              "/v1/crypto-etf": { method: "GET", query: { limit: "5" } },
+            },
+          },
+          200,
+          { "Cache-Control": "public, max-age=300" }
+        );
+      }
+
       // 5b. GET /llms.txt
       if (pathname === "/llms.txt" && request.method === "GET") {
         const dynamicState = await getDynamicState();
